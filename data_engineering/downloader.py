@@ -51,7 +51,22 @@ def check_disk_guardrail(datasets: List[DatasetSpec], output_dir: str | Path, sa
     }
 
 
-def _stream_download(url: str, dest: Path, expected_md5: Optional[str] = None, expected_sha256: Optional[str] = None) -> Path:
+BROWSER_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "Accept": "*/*",
+}
+
+
+def _stream_download(
+    url: str,
+    dest: Path,
+    expected_md5: Optional[str] = None,
+    expected_sha256: Optional[str] = None,
+    extra_headers: Optional[Dict[str, str]] = None,
+) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists() and dest.stat().st_size > 0:
         print(f"    [SKIP] Already exists: {dest.name} ({dest.stat().st_size / (1024**2):.1f} MB)")
@@ -60,8 +75,9 @@ def _stream_download(url: str, dest: Path, expected_md5: Optional[str] = None, e
     tmp = dest.with_suffix(dest.suffix + ".part")
     h_md5 = hashlib.md5() if expected_md5 else None
     h_sha = hashlib.sha256() if expected_sha256 else None
+    req_headers = {**BROWSER_HEADERS, **(extra_headers or {})}
 
-    with requests.get(url, headers={"User-Agent": USER_AGENT}, stream=True, timeout=60) as r:
+    with requests.get(url, headers=req_headers, stream=True, timeout=60, allow_redirects=True) as r:
         r.raise_for_status()
         total = int(r.headers.get("Content-Length", 0))
         downloaded = 0
@@ -193,108 +209,116 @@ def download_dataset(
         endpoints.sort(key=lambda e: (1 if e.auth_required else 0))
 
     sess = requests.Session()
-    sess.headers.update({"User-Agent": USER_AGENT})
+    sess.headers.update(BROWSER_HEADERS)
+    last_error = ""
 
     for ep in endpoints:
         print(f"\n[{ds.group}] {ds.dataset_id} via {ep.provider} ({ep.identifier})")
-        if ep.provider == "mendeley":
-            meta = scrape_endpoint(sess, ep)
-            manifest = meta.get("_full_manifest") or []
-            if not manifest:
-                print(f"    [WARN] No direct files listed via Mendeley API for {ep.identifier}")
-                continue
-            for item in manifest:
-                dl_url = item.get("download_url")
-                if not dl_url:
+        try:
+            if ep.provider == "mendeley":
+                meta = scrape_endpoint(sess, ep)
+                manifest = meta.get("_full_manifest") or []
+                if not manifest:
+                    print(f"    [WARN] No direct archive listed via Mendeley API for {ep.identifier} (nested folders). Download manually or use mirror: {ep.url}")
+                    last_error = "Mendeley nested folders require manual zip download"
                     continue
-                fname = item["filename"].lstrip("/")
-                # Skip unrelated 5.8 GB retinal OCT tarball when fetching Guangzhou Chest X-Ray
-                if ds.dataset_id == "guangzhou_pneumonia" and "oct" in fname.lower():
-                    print(f"    [SKIP NON-XRAY] Skipping {fname} (retinal OCT, not Chest X-Ray)")
-                    continue
-                dest = target_dir / fname
-                _stream_download(dl_url, dest, expected_sha256=item.get("sha256"))
-                if extract and dest.suffix.lower() == ".zip":
-                    _extract_if_zip(dest, dest.parent)
-            return {"dataset_id": ds.dataset_id, "provider": "mendeley", "status": "DOWNLOADED", "path": str(target_dir)}
+                for item in manifest:
+                    dl_url = item.get("download_url")
+                    if not dl_url:
+                        continue
+                    fname = item["filename"].lstrip("/")
+                    # Skip unrelated 5.8 GB retinal OCT tarball when fetching Guangzhou Chest X-Ray
+                    if ds.dataset_id == "guangzhou_pneumonia" and "oct" in fname.lower():
+                        print(f"    [SKIP NON-XRAY] Skipping {fname} (retinal OCT, not Chest X-Ray)")
+                        continue
+                    dest = target_dir / fname
+                    _stream_download(
+                        dl_url,
+                        dest,
+                        expected_sha256=item.get("sha256"),
+                        extra_headers={"Referer": ep.url},
+                    )
+                    if extract and dest.suffix.lower() == ".zip":
+                        _extract_if_zip(dest, dest.parent)
+                return {"dataset_id": ds.dataset_id, "provider": "mendeley", "status": "DOWNLOADED", "path": str(target_dir)}
 
-        elif ep.provider == "figshare":
-            meta = scrape_endpoint(sess, ep)
-            manifest = meta.get("_full_manifest") or []
-            for item in manifest:
-                dl_url = item.get("download_url")
-                if not dl_url:
-                    continue
-                dest = target_dir / item["filename"]
-                _stream_download(dl_url, dest, expected_md5=item.get("md5"))
-                if extract and dest.suffix.lower() == ".zip":
-                    _extract_if_zip(dest, target_dir)
-            return {"dataset_id": ds.dataset_id, "provider": "figshare", "status": "DOWNLOADED", "path": str(target_dir)}
+            elif ep.provider == "figshare":
+                meta = scrape_endpoint(sess, ep)
+                manifest = meta.get("_full_manifest") or []
+                for item in manifest:
+                    dl_url = item.get("download_url")
+                    if not dl_url:
+                        continue
+                    dest = target_dir / item["filename"]
+                    _stream_download(dl_url, dest, expected_md5=item.get("md5"), extra_headers={"Referer": ep.url})
+                    if extract and dest.suffix.lower() == ".zip":
+                        _extract_if_zip(dest, target_dir)
+                return {"dataset_id": ds.dataset_id, "provider": "figshare", "status": "DOWNLOADED", "path": str(target_dir)}
 
-        elif ep.provider == "github":
-            meta = scrape_endpoint(sess, ep)
-            archive_url = meta.get("archive_zip_url")
-            if archive_url:
-                dest = target_dir / f"{ds.dataset_id}.zip"
-                _stream_download(archive_url, dest)
-                if extract:
-                    _extract_if_zip(dest, target_dir)
-                return {"dataset_id": ds.dataset_id, "provider": "github", "status": "DOWNLOADED", "path": str(target_dir)}
-
-        elif ep.provider in ("kaggle", "kaggle_competition"):
-            if not configure_kaggle_credentials():
-                print(
-                    f"    [AUTH REQUIRED] Skipping Kaggle {ep.identifier} — "
-                    "set KAGGLE_API_TOKEN (KGAT_...) or ~/.kaggle/kaggle.json."
-                )
-                return {
-                    "dataset_id": ds.dataset_id,
-                    "provider": ep.provider,
-                    "status": "SKIPPED_AUTH_REQUIRED",
-                    "instructions": ep.auth_notes,
-                }
-
-            api_token = os.getenv("KAGGLE_API_TOKEN", "").strip()
-            # Path A: Direct Bearer REST download when KAGGLE_API_TOKEN (KGAT_...) is active
-            # (Works reliably regardless of kagglehub version!)
-            if api_token:
-                if ep.provider == "kaggle":
-                    dl_url = f"https://www.kaggle.com/api/v1/datasets/download/{ep.identifier}"
-                else:
-                    dl_url = f"https://www.kaggle.com/api/v1/competitions/data/download-all/{ep.identifier}"
-                zip_dest = target_dir / f"{ds.dataset_id}.zip"
-                try:
-                    _stream_download_with_headers(dl_url, zip_dest, {"Authorization": f"Bearer {api_token}"})
+            elif ep.provider == "github":
+                meta = scrape_endpoint(sess, ep)
+                archive_url = meta.get("archive_zip_url")
+                if archive_url:
+                    dest = target_dir / f"{ds.dataset_id}.zip"
+                    _stream_download(archive_url, dest)
                     if extract:
-                        _extract_if_zip(zip_dest, target_dir)
-                    return {"dataset_id": ds.dataset_id, "provider": ep.provider, "status": "DOWNLOADED", "path": str(target_dir)}
-                except Exception as bearer_err:
-                    print(f"    [WARN] Direct Bearer download fallback ({bearer_err}); trying kagglehub...")
+                        _extract_if_zip(dest, target_dir)
+                    return {"dataset_id": ds.dataset_id, "provider": "github", "status": "DOWNLOADED", "path": str(target_dir)}
 
-            # Path B: kagglehub (supports KAGGLE_USERNAME/KAGGLE_KEY, kaggle.json, or kagglehub>=0.4 token)
-            import kagglehub  # type: ignore
-            if ep.provider == "kaggle":
-                cached_path = kagglehub.dataset_download(ep.identifier)
-            else:
-                cached_path = kagglehub.competition_download(ep.identifier)
-            marker = target_dir / "_kagglehub_path.txt"
-            marker.write_text(str(cached_path), encoding="utf-8")
-            print(f"    [OK] KaggleHub ready at: {cached_path}")
-            return {"dataset_id": ds.dataset_id, "provider": ep.provider, "status": "DOWNLOADED", "path": str(cached_path)}
+            elif ep.provider in ("kaggle", "kaggle_competition"):
+                if not configure_kaggle_credentials():
+                    print(
+                        f"    [AUTH REQUIRED] Skipping Kaggle {ep.identifier} — "
+                        "set KAGGLE_API_TOKEN (KGAT_...) or ~/.kaggle/kaggle.json."
+                    )
+                    last_error = "Kaggle auth required"
+                    continue
 
-        elif ep.provider == "physionet":
-            pn_user = os.getenv("PHYSIONET_USER")
-            if not pn_user:
-                cmd = f"wget -r -N -c -np --user <YOUR_PHYSIONET_USER> --ask-password {ep.url} -P {target_dir}"
-                print(f"    [AUTH REQUIRED] PhysioNet credentialed access needed. Run:\n      {cmd}")
-                return {
-                    "dataset_id": ds.dataset_id,
-                    "provider": "physionet",
-                    "status": "SKIPPED_AUTH_REQUIRED",
-                    "command": cmd,
-                }
+                api_token = os.getenv("KAGGLE_API_TOKEN", "").strip()
+                # Path A: Direct Bearer REST download when KAGGLE_API_TOKEN (KGAT_...) is active
+                if api_token:
+                    if ep.provider == "kaggle":
+                        dl_url = f"https://www.kaggle.com/api/v1/datasets/download/{ep.identifier}"
+                    else:
+                        dl_url = f"https://www.kaggle.com/api/v1/competitions/data/download-all/{ep.identifier}"
+                    zip_dest = target_dir / f"{ds.dataset_id}.zip"
+                    try:
+                        _stream_download_with_headers(dl_url, zip_dest, {"Authorization": f"Bearer {api_token}"})
+                        if extract:
+                            _extract_if_zip(zip_dest, target_dir)
+                        return {"dataset_id": ds.dataset_id, "provider": ep.provider, "status": "DOWNLOADED", "path": str(target_dir)}
+                    except Exception as bearer_err:
+                        print(f"    [WARN] Direct Bearer download fallback ({bearer_err}); trying kagglehub...")
 
-    return {"dataset_id": ds.dataset_id, "status": "UNAVAILABLE_OR_MANUAL", "path": str(target_dir)}
+                # Path B: kagglehub
+                import kagglehub  # type: ignore
+                if ep.provider == "kaggle":
+                    cached_path = kagglehub.dataset_download(ep.identifier)
+                else:
+                    cached_path = kagglehub.competition_download(ep.identifier)
+                marker = target_dir / "_kagglehub_path.txt"
+                marker.write_text(str(cached_path), encoding="utf-8")
+                print(f"    [OK] KaggleHub ready at: {cached_path}")
+                return {"dataset_id": ds.dataset_id, "provider": ep.provider, "status": "DOWNLOADED", "path": str(cached_path)}
+
+            elif ep.provider == "physionet":
+                pn_user = os.getenv("PHYSIONET_USER")
+                if not pn_user:
+                    cmd = f"wget -r -N -c -np --user <YOUR_PHYSIONET_USER> --ask-password {ep.url} -P {target_dir}"
+                    print(f"    [AUTH REQUIRED] PhysioNet credentialed access needed. Run:\n      {cmd}")
+                    last_error = "PhysioNet credentialed access required"
+                    continue
+        except Exception as err:
+            last_error = f"{type(err).__name__}: {err}"
+            print(f"    [WARN] {ep.provider} failed ({last_error}). Trying next mirror if available...")
+            continue
+
+    return {
+        "dataset_id": ds.dataset_id,
+        "status": "SKIPPED_OR_FAILED",
+        "error": last_error or "No downloadable mirror succeeded",
+        "path": str(target_dir),
+    }
 
 
 def main() -> None:

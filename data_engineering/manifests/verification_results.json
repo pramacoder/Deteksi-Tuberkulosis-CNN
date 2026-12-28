@@ -38,7 +38,7 @@
     },
     "test_storage_guardrail": {
       "passed": true,
-      "free_gb": 1.79,
+      "free_gb": 1.8,
       "required_all_groups_gb": 367.08,
       "blocked_safely": true
     }
@@ -138,28 +138,28 @@
   "storage_by_group": {
     "A": {
       "output_dir": "C:\\Users\\USER\\Downloads\\Deteksi-Tuberkulosis-CNN",
-      "free_gb": 1.79,
+      "free_gb": 1.8,
       "estimated_raw_gb": 6.77,
       "required_with_margin_gb": 9.14,
       "sufficient_space": false
     },
     "B": {
       "output_dir": "C:\\Users\\USER\\Downloads\\Deteksi-Tuberkulosis-CNN",
-      "free_gb": 1.79,
+      "free_gb": 1.8,
       "estimated_raw_gb": 13.53,
       "required_with_margin_gb": 18.27,
       "sufficient_space": false
     },
     "C": {
       "output_dir": "C:\\Users\\USER\\Downloads\\Deteksi-Tuberkulosis-CNN",
-      "free_gb": 1.79,
+      "free_gb": 1.8,
       "estimated_raw_gb": 246.0,
       "required_with_margin_gb": 332.1,
       "sufficient_space": false
     },
     "D": {
       "output_dir": "C:\\Users\\USER\\Downloads\\Deteksi-Tuberkulosis-CNN",
-      "free_gb": 1.79,
+      "free_gb": 1.8,
       "estimated_raw_gb": 5.61,
       "required_with_margin_gb": 7.57,
       "sufficient_space": false

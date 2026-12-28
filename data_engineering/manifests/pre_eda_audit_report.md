@@ -1,9 +1,9 @@
 # Master X-Ray Data Engineering & Pre-EDA Audit Report
 
-- **Generated (UTC)**: `2026-12-28T17:09:15.301592Z`
+- **Generated (UTC)**: `2026-12-28T17:18:29.790250Z`
 - **Registered Datasets**: **14 repositories** across Groups A, B, C, D
 - **Total Expected Scale**: **469,004 images** (~**271.91 GB** raw)
-- **Local C: Free Disk Space**: **1.79 GB** (Guardrail active — raw multi-GB downloads routed to Colab/Kaggle/External Drive)
+- **Local C: Free Disk Space**: **1.80 GB** (Guardrail active — raw multi-GB downloads routed to Colab/Kaggle/External Drive)
 
 ---
 
@@ -78,4 +78,4 @@ Total baseline rows audited: **7,208**
 | `test_zero_leakage_patient_split` | **PASS** | `split_counts={'train': 47, 'val': 12, 'dup_drop': 1}, patients_leaked=0` |
 | `test_corner_marker_detector` | **PASS** | `clean_score=0.0, marked_L_score=0.7844` |
 | `test_patient_projection_parser` | **PASS** | `parsed_samples=[('guangzhou_pneumonia_person100', 'Unknown'), ('chexpert_small_patient00042', 'Lateral'), ('nlm_MCUCXR_0015', 'PA')]` |
-| `test_storage_guardrail` | **PASS** | `free_gb=1.79, required_all_groups_gb=367.08, blocked_safely=True` |
+| `test_storage_guardrail` | **PASS** | `free_gb=1.8, required_all_groups_gb=367.08, blocked_safely=True` |
