@@ -1,0 +1,62 @@
+{
+  "guangzhou_pneumonia__mendeley": [
+    {
+      "filename": "ChestXRay2017.zip",
+      "size_bytes": 1235512464,
+      "content_type": "application/zip",
+      "sha256": "13efc055629733dbab07877f8b3c9f81097840dbcdaa326a8542322c2281ce36",
+      "download_url": "https://data.mendeley.com/public-files/datasets/rscbjbr9sj/files/f12eaf6d-6023-432f-acc9-80c9d7393433/file_downloaded"
+    },
+    {
+      "filename": "code2017.zip",
+      "size_bytes": 19787,
+      "content_type": "application/zip",
+      "sha256": "a461639ad3f01684ea5312ec5093906ad774987598f32c7268100b01c714c4a9",
+      "download_url": "https://data.mendeley.com/public-files/datasets/rscbjbr9sj/files/4935bcd6-c7f7-4244-a119-baaf7175b2d8/file_downloaded"
+    },
+    {
+      "filename": "OCT2017.tar.gz",
+      "size_bytes": 5793183169,
+      "content_type": "application/gzip",
+      "sha256": "f82f9c7fcf4c2f6bb393fd185d8ddf620bd8c0272f7dc559f0c3c3055d7b8c68",
+      "download_url": "https://data.mendeley.com/public-files/datasets/rscbjbr9sj/files/5699a1d8-d1b6-45db-bb92-b61051445347/file_downloaded"
+    }
+  ],
+  "v7labs_covid_segmentation__github": [
+    {
+      "filename": "README.md",
+      "type": "file",
+      "size_bytes": 5962,
+      "download_url": "https://raw.githubusercontent.com/v7labs/covid-19-xray-dataset/master/README.md"
+    },
+    {
+      "filename": "annotations",
+      "type": "dir",
+      "size_bytes": 0,
+      "download_url": "https://github.com/v7labs/covid-19-xray-dataset/tree/master/annotations"
+    },
+    {
+      "filename": "media",
+      "type": "dir",
+      "size_bytes": 0,
+      "download_url": "https://github.com/v7labs/covid-19-xray-dataset/tree/master/media"
+    }
+  ],
+  "fracatlas__figshare": [
+    {
+      "filename": "FracAtlas.zip",
+      "size_bytes": 338436460,
+      "md5": "fe9da2c7c285915ebee69dfdab8fd396",
+      "download_url": "https://ndownloader.figshare.com/files/65518038"
+    }
+  ],
+  "mendeley_bone_fracture__mendeley": [
+    {
+      "filename": "Bone -Fracture.zip",
+      "size_bytes": 2102529928,
+      "content_type": "application/x-zip-compressed",
+      "sha256": "8ebc93ad0e1da7d8a25571c37c2d681f68e8eaccfa6fa5c9e59b1e8896a289d7",
+      "download_url": "https://data.mendeley.com/public-files/datasets/8d9kn57pdj/files/e8af0356-1d2f-4ae2-8407-002348aca996/file_downloaded"
+    }
+  ]
+}

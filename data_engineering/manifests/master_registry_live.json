@@ -1,0 +1,1099 @@
+{
+  "generated_at_utc": "2026-12-28T17:00:52.400034Z",
+  "dataset_count": 14,
+  "total_estimated_size_gb": 271.91,
+  "total_expected_images": 469004,
+  "datasets": [
+    {
+      "dataset_id": "tb_qatar_dhaka",
+      "name": "Tuberculosis (TB) Chest X-ray Database (Qatar Univ & Dhaka Univ)",
+      "group": "A",
+      "group_label": "Multi-Disease Lung & TB",
+      "anatomical_domain": "thoracic",
+      "task_types": [
+        "classification"
+      ],
+      "project_tracks": [
+        1,
+        2
+      ],
+      "sources": [
+        {
+          "provider": "kaggle",
+          "identifier": "tawsifurrahman/tuberculosis-tb-chest-xray-dataset",
+          "url": "https://www.kaggle.com/datasets/tawsifurrahman/tuberculosis-tb-chest-xray-dataset",
+          "api_url": "https://www.kaggle.com/api/v1/datasets/view/tawsifurrahman/tuberculosis-tb-chest-xray-dataset",
+          "version": null,
+          "auth_required": true,
+          "auth_notes": "Requires Kaggle API credentials (kaggle.json or KAGGLE_USERNAME/KAGGLE_KEY)"
+        }
+      ],
+      "expected_image_count": 4200,
+      "est_size_gb": 0.7,
+      "canonical_labels": [
+        "Normal",
+        "Tuberculosis"
+      ],
+      "has_patient_id": false,
+      "has_projection_meta": false,
+      "has_masks": false,
+      "has_bboxes": false,
+      "known_overlap_with": [
+        "pulmonary_montgomery_shenzhen",
+        "rsna_pneumonia_detection",
+        "covid19_radiography",
+        "shenzhen_montgomery_masks"
+      ],
+      "overlap_notes": "Normal class draws heavily from RSNA Pneumonia (non-pneumonia) and NLM (Montgomery/Shenzhen). TB class combines NLM, Belarus TB Portal, and NIAID. High risk of duplicate leakage if merged without pHash.",
+      "audit_priorities": [
+        "pHash/dHash deduplication against RSNA, Montgomery/Shenzhen, and COVID-19 Radiography",
+        "Sub-source stratification (NLM vs Belarus vs NIAID vs RSNA)",
+        "Per-sub-source blur check (Belarus TB images have lower Laplacian variance)"
+      ],
+      "live_scrape": [
+        {
+          "provider": "kaggle",
+          "identifier": "tawsifurrahman/tuberculosis-tb-chest-xray-dataset",
+          "url": "https://www.kaggle.com/datasets/tawsifurrahman/tuberculosis-tb-chest-xray-dataset",
+          "http_status": 200,
+          "status": "LIVE_VERIFIED",
+          "live_title": "Tuberculosis (TB) Chest X-ray Database",
+          "license": {
+            "@type": "CreativeWork",
+            "name": "Data files © Original Authors",
+            "url": ""
+          },
+          "version": "3",
+          "content_size_reported": "695602161 bytes",
+          "encoding_format": "zip",
+          "auth_for_download": true
+        }
+      ]
+    },
+    {
+      "dataset_id": "pulmonary_montgomery_shenzhen",
+      "name": "Pulmonary Chest X-Ray Abnormalities (Montgomery County & Shenzhen)",
+      "group": "A",
+      "group_label": "Multi-Disease Lung & TB",
+      "anatomical_domain": "thoracic",
+      "task_types": [
+        "classification"
+      ],
+      "project_tracks": [
+        1,
+        2
+      ],
+      "sources": [
+        {
+          "provider": "kaggle",
+          "identifier": "kmader/pulmonary-chest-xray-abnormalities",
+          "url": "https://www.kaggle.com/datasets/kmader/pulmonary-chest-xray-abnormalities",
+          "api_url": "https://www.kaggle.com/api/v1/datasets/view/kmader/pulmonary-chest-xray-abnormalities",
+          "version": null,
+          "auth_required": true,
+          "auth_notes": "Requires Kaggle API credentials"
+        }
+      ],
+      "expected_image_count": 800,
+      "est_size_gb": 4.09,
+      "canonical_labels": [
+        "Normal",
+        "Tuberculosis"
+      ],
+      "has_patient_id": true,
+      "has_projection_meta": true,
+      "has_masks": false,
+      "has_bboxes": false,
+      "known_overlap_with": [
+        "tb_qatar_dhaka",
+        "shenzhen_montgomery_masks"
+      ],
+      "overlap_notes": "Directly shares NLM Montgomery & Shenzhen images with tb_qatar_dhaka and shenzhen_montgomery_masks. Must match/deduplicate by filename stem (MCUCXR_ / CHNCXR_) and perceptual hash.",
+      "audit_priorities": [
+        "Extract clinical metadata (age, sex, findings) from ClinicalReadings text files",
+        "Deduplicate against tb_qatar_dhaka and align paired masks with shenzhen_montgomery_masks"
+      ],
+      "live_scrape": [
+        {
+          "provider": "kaggle",
+          "identifier": "kmader/pulmonary-chest-xray-abnormalities",
+          "url": "https://www.kaggle.com/datasets/kmader/pulmonary-chest-xray-abnormalities",
+          "http_status": 200,
+          "status": "LIVE_VERIFIED",
+          "live_title": "Pulmonary Chest X-Ray Abnormalities",
+          "license": {
+            "@type": "CreativeWork",
+            "name": "Unknown",
+            "url": ""
+          },
+          "version": "1",
+          "content_size_reported": "4387203169 bytes",
+          "encoding_format": "zip",
+          "auth_for_download": true
+        }
+      ]
+    },
+    {
+      "dataset_id": "guangzhou_pneumonia",
+      "name": "Chest X-Ray Images (Pneumonia) - Guangzhou Women & Children's Medical Center",
+      "group": "A",
+      "group_label": "Multi-Disease Lung & TB",
+      "anatomical_domain": "thoracic",
+      "task_types": [
+        "classification"
+      ],
+      "project_tracks": [
+        1,
+        2
+      ],
+      "sources": [
+        {
+          "provider": "mendeley",
+          "identifier": "rscbjbr9sj",
+          "url": "https://data.mendeley.com/datasets/rscbjbr9sj/2",
+          "api_url": "https://data.mendeley.com/public-api/datasets/rscbjbr9sj?version=2",
+          "version": "2",
+          "auth_required": false,
+          "auth_notes": "Public direct download via Mendeley Data API (no login required)"
+        },
+        {
+          "provider": "kaggle",
+          "identifier": "paultimothymooney/chest-xray-pneumonia",
+          "url": "https://www.kaggle.com/datasets/paultimothymooney/chest-xray-pneumonia",
+          "api_url": "https://www.kaggle.com/api/v1/datasets/view/paultimothymooney/chest-xray-pneumonia",
+          "version": null,
+          "auth_required": true,
+          "auth_notes": "Kaggle mirror of Guangzhou pediatric X-ray subset"
+        }
+      ],
+      "expected_image_count": 5863,
+      "est_size_gb": 1.15,
+      "canonical_labels": [
+        "Normal",
+        "Pneumonia_Bacterial",
+        "Pneumonia_Viral"
+      ],
+      "has_patient_id": true,
+      "has_projection_meta": false,
+      "has_masks": false,
+      "has_bboxes": false,
+      "known_overlap_with": [
+        "covid19_radiography"
+      ],
+      "overlap_notes": "PEDIATRIC COHORT (ages 1-5)! Severe demographic/anatomical domain shift when merged with adult TB/COVID datasets. Also overlaps with Viral Pneumonia subset inside covid19_radiography.",
+      "audit_priorities": [
+        "Parse patient_id from filename (personXXXX_*) to prevent patient-level split leakage",
+        "Flag pediatric age cohort so model does not learn 'small ribcage = Pneumonia' shortcut!",
+        "Deduplicate Viral Pneumonia images against covid19_radiography via pHash"
+      ],
+      "live_scrape": [
+        {
+          "provider": "mendeley",
+          "identifier": "rscbjbr9sj",
+          "url": "https://data.mendeley.com/datasets/rscbjbr9sj/2",
+          "http_status": 200,
+          "status": "LIVE_VERIFIED",
+          "live_title": "Labeled Optical Coherence Tomography (OCT) and Chest X-Ray Images for Classification",
+          "version": "2",
+          "doi": "10.17632/rscbjbr9sj.2",
+          "license": "CC BY 4.0",
+          "publish_date": "2018-01-06T07:27:39.35Z",
+          "file_count": 3,
+          "folder_count": 0,
+          "total_bytes": 7028715420,
+          "total_size_human": "6.55 GB",
+          "files_sample": [
+            {
+              "filename": "ChestXRay2017.zip",
+              "size_bytes": 1235512464,
+              "content_type": "application/zip",
+              "sha256": "13efc055629733dbab07877f8b3c9f81097840dbcdaa326a8542322c2281ce36",
+              "download_url": "https://data.mendeley.com/public-files/datasets/rscbjbr9sj/files/f12eaf6d-6023-432f-acc9-80c9d7393433/file_downloaded"
+            },
+            {
+              "filename": "code2017.zip",
+              "size_bytes": 19787,
+              "content_type": "application/zip",
+              "sha256": "a461639ad3f01684ea5312ec5093906ad774987598f32c7268100b01c714c4a9",
+              "download_url": "https://data.mendeley.com/public-files/datasets/rscbjbr9sj/files/4935bcd6-c7f7-4244-a119-baaf7175b2d8/file_downloaded"
+            },
+            {
+              "filename": "OCT2017.tar.gz",
+              "size_bytes": 5793183169,
+              "content_type": "application/gzip",
+              "sha256": "f82f9c7fcf4c2f6bb393fd185d8ddf620bd8c0272f7dc559f0c3c3055d7b8c68",
+              "download_url": "https://data.mendeley.com/public-files/datasets/rscbjbr9sj/files/5699a1d8-d1b6-45db-bb92-b61051445347/file_downloaded"
+            }
+          ],
+          "all_files_count": 3
+        },
+        {
+          "provider": "kaggle",
+          "identifier": "paultimothymooney/chest-xray-pneumonia",
+          "url": "https://www.kaggle.com/datasets/paultimothymooney/chest-xray-pneumonia",
+          "http_status": 200,
+          "status": "LIVE_VERIFIED",
+          "live_title": "Chest X-Ray Images (Pneumonia)",
+          "license": {
+            "@type": "CreativeWork",
+            "name": "Other (specified in description)",
+            "url": ""
+          },
+          "version": "2",
+          "content_size_reported": "2463365435 bytes",
+          "encoding_format": "zip",
+          "auth_for_download": true
+        }
+      ]
+    },
+    {
+      "dataset_id": "covid19_radiography",
+      "name": "COVID-19 Radiography Database (Qatar Univ & Dhaka Univ)",
+      "group": "A",
+      "group_label": "Multi-Disease Lung & TB",
+      "anatomical_domain": "thoracic",
+      "task_types": [
+        "classification",
+        "segmentation"
+      ],
+      "project_tracks": [
+        1,
+        2
+      ],
+      "sources": [
+        {
+          "provider": "kaggle",
+          "identifier": "tawsifurrahman/covid19-radiography-database",
+          "url": "https://www.kaggle.com/datasets/tawsifurrahman/covid19-radiography-database",
+          "api_url": "https://www.kaggle.com/api/v1/datasets/view/tawsifurrahman/covid19-radiography-database",
+          "version": null,
+          "auth_required": true,
+          "auth_notes": "Requires Kaggle API credentials"
+        }
+      ],
+      "expected_image_count": 21165,
+      "est_size_gb": 0.8,
+      "canonical_labels": [
+        "Normal",
+        "COVID-19",
+        "Lung_Opacity",
+        "Pneumonia_Viral"
+      ],
+      "has_patient_id": false,
+      "has_projection_meta": false,
+      "has_masks": true,
+      "has_bboxes": false,
+      "known_overlap_with": [
+        "tb_qatar_dhaka",
+        "guangzhou_pneumonia",
+        "rsna_pneumonia_detection"
+      ],
+      "overlap_notes": "Normal & Lung_Opacity classes draw heavily from RSNA Pneumonia; Viral Pneumonia draws from Guangzhou Pneumonia. Includes Excel metadata files mapping each image to its upstream URL/source.",
+      "audit_priorities": [
+        "Ingest *.metadata.xlsx files to recover upstream sub_source URLs",
+        "Strict pHash/dHash deduplication against guangzhou_pneumonia, tb_qatar_dhaka, and rsna_pneumonia_detection",
+        "Verify 1:1 image-to-lung-mask alignment"
+      ],
+      "live_scrape": [
+        {
+          "provider": "kaggle",
+          "identifier": "tawsifurrahman/covid19-radiography-database",
+          "url": "https://www.kaggle.com/datasets/tawsifurrahman/covid19-radiography-database",
+          "http_status": 200,
+          "status": "LIVE_VERIFIED",
+          "live_title": "COVID-19 Radiography Database",
+          "license": {
+            "@type": "CreativeWork",
+            "name": "Data files © Original Authors",
+            "url": ""
+          },
+          "version": "5",
+          "content_size_reported": "816029038 bytes",
+          "encoding_format": "zip",
+          "auth_for_download": true
+        }
+      ]
+    },
+    {
+      "dataset_id": "mendeley_tb_2024",
+      "name": "Dataset of Tuberculosis Chest X-rays Images (Mendeley 2024)",
+      "group": "A",
+      "group_label": "Multi-Disease Lung & TB",
+      "anatomical_domain": "thoracic",
+      "task_types": [
+        "classification"
+      ],
+      "project_tracks": [
+        1,
+        2
+      ],
+      "sources": [
+        {
+          "provider": "mendeley",
+          "identifier": "8j2g3csprk",
+          "url": "https://data.mendeley.com/datasets/8j2g3csprk/2",
+          "api_url": "https://data.mendeley.com/public-api/datasets/8j2g3csprk?version=2",
+          "version": "2",
+          "auth_required": false,
+          "auth_notes": "Public direct download via Mendeley Data API (no login required)"
+        }
+      ],
+      "expected_image_count": 3008,
+      "est_size_gb": 0.03,
+      "canonical_labels": [
+        "Normal",
+        "Tuberculosis"
+      ],
+      "has_patient_id": false,
+      "has_projection_meta": false,
+      "has_masks": false,
+      "has_bboxes": false,
+      "known_overlap_with": [],
+      "overlap_notes": "Single-hospital JPG (~256x256) cohort heavily skewed to TB (83%). Known Clever Hans resolution/JPEG artifact bias when merged naively with 512x512 PNG datasets.",
+      "audit_priorities": [
+        "Standardize resolution (resize to 224/256 BEFORE CLAHE) to prevent JPEG grid shortcut",
+        "2D stratification (label x source) and domain-balanced sample weighting"
+      ],
+      "live_scrape": [
+        {
+          "provider": "mendeley",
+          "identifier": "8j2g3csprk",
+          "url": "https://data.mendeley.com/datasets/8j2g3csprk/2",
+          "http_status": 200,
+          "status": "LIVE_VERIFIED",
+          "live_title": "Dataset of Tuberculosis Chest X-rays Images",
+          "version": "2",
+          "doi": "10.17632/8j2g3csprk.2",
+          "license": "CC BY 4.0",
+          "publish_date": "2024-05-28T08:35:43.376Z",
+          "file_count": 0,
+          "folder_count": 0,
+          "total_bytes": 0,
+          "total_size_human": "See nested folders",
+          "files_sample": [],
+          "all_files_count": 0
+        }
+      ]
+    },
+    {
+      "dataset_id": "shenzhen_montgomery_masks",
+      "name": "Chest Xray Masks and Labels (Shenzhen & Montgomery Masks)",
+      "group": "B",
+      "group_label": "Lung Segmentation & Localization",
+      "anatomical_domain": "thoracic",
+      "task_types": [
+        "segmentation"
+      ],
+      "project_tracks": [
+        2
+      ],
+      "sources": [
+        {
+          "provider": "kaggle",
+          "identifier": "nikhilpandey360/chest-xray-masks-and-labels",
+          "url": "https://www.kaggle.com/datasets/nikhilpandey360/chest-xray-masks-and-labels",
+          "api_url": "https://www.kaggle.com/api/v1/datasets/view/nikhilpandey360/chest-xray-masks-and-labels",
+          "version": null,
+          "auth_required": true,
+          "auth_notes": "Requires Kaggle API credentials"
+        }
+      ],
+      "expected_image_count": 704,
+      "est_size_gb": 9.6,
+      "canonical_labels": [
+        "Lung_Mask"
+      ],
+      "has_patient_id": true,
+      "has_projection_meta": true,
+      "has_masks": true,
+      "has_bboxes": false,
+      "known_overlap_with": [
+        "pulmonary_montgomery_shenzhen",
+        "tb_qatar_dhaka"
+      ],
+      "overlap_notes": "Uses the exact same Montgomery & Shenzhen X-ray images with binary left/right lung masks.",
+      "audit_priorities": [
+        "Verify exact image-mask filename pairing (note '_mask' suffix differences between Shenzhen & Montgomery)",
+        "Check mask foreground ratio (flag empty or inverted masks)"
+      ],
+      "live_scrape": [
+        {
+          "provider": "kaggle",
+          "identifier": "nikhilpandey360/chest-xray-masks-and-labels",
+          "url": "https://www.kaggle.com/datasets/nikhilpandey360/chest-xray-masks-and-labels",
+          "http_status": 200,
+          "status": "LIVE_VERIFIED",
+          "live_title": "Chest Xray Masks and Labels ",
+          "license": {
+            "@type": "CreativeWork",
+            "name": "CC0: Public Domain",
+            "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "version": "1",
+          "content_size_reported": "10281955076 bytes",
+          "encoding_format": "zip",
+          "auth_for_download": true
+        }
+      ]
+    },
+    {
+      "dataset_id": "v7labs_covid_segmentation",
+      "name": "V7 Labs COVID-19 & Pneumonia Lung Segmentation Dataset",
+      "group": "B",
+      "group_label": "Lung Segmentation & Localization",
+      "anatomical_domain": "thoracic",
+      "task_types": [
+        "segmentation",
+        "classification"
+      ],
+      "project_tracks": [
+        1,
+        2
+      ],
+      "sources": [
+        {
+          "provider": "github",
+          "identifier": "v7labs/covid-19-xray-dataset",
+          "url": "https://github.com/v7labs/covid-19-xray-dataset",
+          "api_url": "https://api.github.com/repos/v7labs/covid-19-xray-dataset",
+          "version": null,
+          "auth_required": false,
+          "auth_notes": "Public GitHub repository (annotations in JSON; images linked via Darwin/S3 URLs)"
+        }
+      ],
+      "expected_image_count": 6500,
+      "est_size_gb": 0.23,
+      "canonical_labels": [
+        "Normal",
+        "COVID-19",
+        "Pneumonia_Viral",
+        "Pneumonia_Bacterial",
+        "Lung_Mask",
+        "Medical_Device"
+      ],
+      "has_patient_id": true,
+      "has_projection_meta": true,
+      "has_masks": true,
+      "has_bboxes": false,
+      "known_overlap_with": [
+        "guangzhou_pneumonia",
+        "covid19_radiography",
+        "nih_chestxray14"
+      ],
+      "overlap_notes": "Aggregates X-rays from multiple public COVID/Pneumonia repos and adds pixel-level lung polygons + medical device tags (pacemaker/tubes). Must deduplicate image hashes before merging with Group A.",
+      "audit_priorities": [
+        "Parse Darwin JSON polygon annotations for lung masks and medical device flags",
+        "Audit AP vs PA projection and medical-device confounding rates per class"
+      ],
+      "live_scrape": [
+        {
+          "provider": "github",
+          "identifier": "v7labs/covid-19-xray-dataset",
+          "url": "https://github.com/v7labs/covid-19-xray-dataset",
+          "http_status": 200,
+          "status": "LIVE_VERIFIED",
+          "live_title": "v7labs/covid-19-xray-dataset",
+          "description": "12000+ manually drawn pixel-level lung segmentations, with and without covid",
+          "default_branch": "master",
+          "stars": 85,
+          "license": null,
+          "updated_at": "2021-07-02T16:46:18Z",
+          "total_bytes": 242742272,
+          "total_size_human": "231.50 MB",
+          "archive_zip_url": "https://github.com/v7labs/covid-19-xray-dataset/archive/refs/heads/master.zip",
+          "file_count": 3,
+          "files_sample": [
+            {
+              "filename": "README.md",
+              "type": "file",
+              "size_bytes": 5962,
+              "download_url": "https://raw.githubusercontent.com/v7labs/covid-19-xray-dataset/master/README.md"
+            },
+            {
+              "filename": "annotations",
+              "type": "dir",
+              "size_bytes": 0,
+              "download_url": "https://github.com/v7labs/covid-19-xray-dataset/tree/master/annotations"
+            },
+            {
+              "filename": "media",
+              "type": "dir",
+              "size_bytes": 0,
+              "download_url": "https://github.com/v7labs/covid-19-xray-dataset/tree/master/media"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dataset_id": "rsna_pneumonia_detection",
+      "name": "RSNA Pneumonia Detection Challenge",
+      "group": "B",
+      "group_label": "Lung Segmentation & Localization",
+      "anatomical_domain": "thoracic",
+      "task_types": [
+        "object_detection",
+        "classification"
+      ],
+      "project_tracks": [
+        1,
+        4
+      ],
+      "sources": [
+        {
+          "provider": "kaggle_competition",
+          "identifier": "rsna-pneumonia-detection-challenge",
+          "url": "https://www.kaggle.com/c/rsna-pneumonia-detection-challenge/data",
+          "api_url": "https://www.kaggle.com/c/rsna-pneumonia-detection-challenge",
+          "version": null,
+          "auth_required": true,
+          "auth_notes": "Requires Kaggle API credentials AND accepting competition rules on Kaggle website"
+        }
+      ],
+      "expected_image_count": 26684,
+      "est_size_gb": 3.7,
+      "canonical_labels": [
+        "Normal",
+        "Lung_Opacity",
+        "No_Lung_Opacity_Not_Normal"
+      ],
+      "has_patient_id": true,
+      "has_projection_meta": true,
+      "has_masks": false,
+      "has_bboxes": true,
+      "known_overlap_with": [
+        "nih_chestxray14",
+        "tb_qatar_dhaka",
+        "covid19_radiography"
+      ],
+      "overlap_notes": "RSNA images are a curated subset of NIH ChestX-ray14 (DICOM format) re-annotated with opacity bounding boxes. Also reused as Normal/Lung_Opacity in tb_qatar_dhaka and covid19_radiography.",
+      "audit_priorities": [
+        "Extract DICOM metadata (PatientID, ViewPosition AP/PA, PatientAge, PatientSex)",
+        "Validate bounding box coordinates (x, y, width, height) within image bounds",
+        "Cross-check against NIH ChestX-ray14 and Group A via pHash"
+      ],
+      "live_scrape": [
+        {
+          "provider": "kaggle_competition",
+          "identifier": "rsna-pneumonia-detection-challenge",
+          "url": "https://www.kaggle.com/c/rsna-pneumonia-detection-challenge/data",
+          "http_status": 200,
+          "status": "LIVE_VERIFIED",
+          "live_title": "RSNA Pneumonia Detection Challenge | Kaggle",
+          "auth_for_download": true
+        }
+      ]
+    },
+    {
+      "dataset_id": "nih_chestxray14",
+      "name": "NIH Chest X-ray Dataset (ChestX-ray14)",
+      "group": "C",
+      "group_label": "Large-Scale Multi-Label Thoracic",
+      "anatomical_domain": "thoracic",
+      "task_types": [
+        "multi_label",
+        "object_detection"
+      ],
+      "project_tracks": [
+        3,
+        4
+      ],
+      "sources": [
+        {
+          "provider": "kaggle",
+          "identifier": "nih-chest-xrays/data",
+          "url": "https://www.kaggle.com/datasets/nih-chest-xrays/data",
+          "api_url": "https://www.kaggle.com/api/v1/datasets/view/nih-chest-xrays/data",
+          "version": null,
+          "auth_required": true,
+          "auth_notes": "Requires Kaggle API credentials (~45 GB compressed)"
+        },
+        {
+          "provider": "nih_box",
+          "identifier": "ChestXray-NIHCC",
+          "url": "https://nihcc.app.box.com/v/ChestXray-NIHCC",
+          "api_url": null,
+          "version": null,
+          "auth_required": false,
+          "auth_notes": "Official NIH Box repository (public direct links for Data_Entry_2017.csv & tarballs)"
+        }
+      ],
+      "expected_image_count": 112120,
+      "est_size_gb": 45.0,
+      "canonical_labels": [
+        "No_Finding",
+        "Atelectasis",
+        "Cardiomegaly",
+        "Effusion",
+        "Infiltration",
+        "Mass",
+        "Nodule",
+        "Pneumonia",
+        "Pneumothorax",
+        "Consolidation",
+        "Edema",
+        "Emphysema",
+        "Fibrosis",
+        "Pleural_Thickening",
+        "Hernia"
+      ],
+      "has_patient_id": true,
+      "has_projection_meta": true,
+      "has_masks": false,
+      "has_bboxes": true,
+      "known_overlap_with": [
+        "rsna_pneumonia_detection",
+        "v7labs_covid_segmentation"
+      ],
+      "overlap_notes": "Single patients frequently have multiple follow-up scans (avg 3.6 images/patient). STRICT patient-level split (Patient ID) is mandatory; also use official train_val_list/test_list.",
+      "audit_priorities": [
+        "Strict Patient ID grouping before split (30,805 patients across 112,120 scans)",
+        "Audit AP vs PA projection imbalance per pathology (e.g. Effusion/Edema skew heavily to AP)",
+        "Note NLP-extracted label noise (~10%) documented in literature"
+      ],
+      "live_scrape": [
+        {
+          "provider": "kaggle",
+          "identifier": "nih-chest-xrays/data",
+          "url": "https://www.kaggle.com/datasets/nih-chest-xrays/data",
+          "http_status": 200,
+          "status": "LIVE_VERIFIED",
+          "live_title": "NIH Chest X-rays",
+          "license": {
+            "@type": "CreativeWork",
+            "name": "CC0: Public Domain",
+            "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "version": "3",
+          "content_size_reported": "45096150231 bytes",
+          "encoding_format": "zip",
+          "auth_for_download": true
+        },
+        {
+          "provider": "nih_box",
+          "identifier": "ChestXray-NIHCC",
+          "url": "https://nihcc.app.box.com/v/ChestXray-NIHCC",
+          "http_status": 200,
+          "status": "LIVE_VERIFIED",
+          "live_title": "Box"
+        }
+      ]
+    },
+    {
+      "dataset_id": "chexpert_small",
+      "name": "CheXpert-v1.0-small (Stanford)",
+      "group": "C",
+      "group_label": "Large-Scale Multi-Label Thoracic",
+      "anatomical_domain": "thoracic",
+      "task_types": [
+        "multi_label"
+      ],
+      "project_tracks": [
+        3
+      ],
+      "sources": [
+        {
+          "provider": "kaggle",
+          "identifier": "ashery/chexpert",
+          "url": "https://www.kaggle.com/datasets/ashery/chexpert",
+          "api_url": "https://www.kaggle.com/api/v1/datasets/view/ashery/chexpert",
+          "version": null,
+          "auth_required": true,
+          "auth_notes": "Requires Kaggle API credentials (~11 GB)"
+        }
+      ],
+      "expected_image_count": 224316,
+      "est_size_gb": 11.0,
+      "canonical_labels": [
+        "No_Finding",
+        "Enlarged_Cardiomediastinum",
+        "Cardiomegaly",
+        "Lung_Opacity",
+        "Lung_Lesion",
+        "Edema",
+        "Consolidation",
+        "Pneumonia",
+        "Atelectasis",
+        "Pneumothorax",
+        "Pleural_Effusion",
+        "Pleural_Other",
+        "Fracture",
+        "Support_Devices"
+      ],
+      "has_patient_id": true,
+      "has_projection_meta": true,
+      "has_masks": false,
+      "has_bboxes": false,
+      "known_overlap_with": [],
+      "overlap_notes": "Contains uncertain labels (-1) and blank/NaN values alongside 0/1. Includes Lateral views — must filter or explicitly encode Frontal (AP/PA) vs Lateral!",
+      "audit_priorities": [
+        "Parse patient_id and study_id from directory path for strict patient-level split",
+        "Define explicit uncertainty policy (U-Ones, U-Zeros, or U-Ignore) during EDA",
+        "Filter or separate Lateral views vs AP/PA frontal views",
+        "Check Support_Devices correlation with Pneumothorax (classic chest-tube shortcut!)"
+      ],
+      "live_scrape": [
+        {
+          "provider": "kaggle",
+          "identifier": "ashery/chexpert",
+          "url": "https://www.kaggle.com/datasets/ashery/chexpert",
+          "http_status": 200,
+          "status": "LIVE_VERIFIED",
+          "live_title": "CheXpert-v1.0-small",
+          "license": {
+            "@type": "CreativeWork",
+            "name": "CC0: Public Domain",
+            "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "version": "1",
+          "content_size_reported": "11496130509 bytes",
+          "encoding_format": "zip",
+          "auth_for_download": true
+        }
+      ]
+    },
+    {
+      "dataset_id": "vindr_cxr",
+      "name": "VinDr-CXR (PhysioNet)",
+      "group": "C",
+      "group_label": "Large-Scale Multi-Label Thoracic",
+      "anatomical_domain": "thoracic",
+      "task_types": [
+        "multi_label",
+        "object_detection"
+      ],
+      "project_tracks": [
+        3,
+        4
+      ],
+      "sources": [
+        {
+          "provider": "physionet",
+          "identifier": "vindr-cxr",
+          "url": "https://physionet.org/content/vindr-cxr/1.0.0/",
+          "api_url": "https://physionet.org/content/vindr-cxr/1.0.0/",
+          "version": "1.0.0",
+          "auth_required": true,
+          "auth_notes": "Requires free PhysioNet credentialed account & DUA signature (18k DICOMs, ~190 GB raw; Kaggle 512px mirrors exist)"
+        }
+      ],
+      "expected_image_count": 18000,
+      "est_size_gb": 190.0,
+      "canonical_labels": [
+        "No_Finding",
+        "Aortic_Enlargement",
+        "Atelectasis",
+        "Calcification",
+        "Cardiomegaly",
+        "Consolidation",
+        "ILD",
+        "Infiltration",
+        "Lung_Opacity",
+        "Nodule_Mass",
+        "Other_Lesion",
+        "Pleural_Effusion",
+        "Pleural_Thickening",
+        "Pneumothorax",
+        "Pulmonary_Fibrosis",
+        "Tuberculosis",
+        "COPD",
+        "Lung_Tumor",
+        "Pneumonia"
+      ],
+      "has_patient_id": true,
+      "has_projection_meta": true,
+      "has_masks": false,
+      "has_bboxes": true,
+      "known_overlap_with": [],
+      "overlap_notes": "Multi-radiologist consensus annotations (3-5 radiologists per image). Multiple rows per image_id in train.csv require Weighted Boxes Fusion (WBF) or consensus aggregation.",
+      "audit_priorities": [
+        "Aggregate multi-radiologist annotations (rad_id) via majority vote / WBF",
+        "Verify DICOM photometric interpretation (MONOCHROME1 vs MONOCHROME2 inversion bug!)"
+      ],
+      "live_scrape": [
+        {
+          "provider": "physionet",
+          "identifier": "vindr-cxr",
+          "url": "https://physionet.org/content/vindr-cxr/1.0.0/",
+          "http_status": 200,
+          "status": "LIVE_VERIFIED",
+          "live_title": "VinDr-CXR: An open dataset of chest X-rays with radiologist annotations v1.0.0",
+          "doi": "10.13026/3akn-b287"
+        }
+      ]
+    },
+    {
+      "dataset_id": "mura_stanford",
+      "name": "MURA (Musculoskeletal Radiographs - Stanford)",
+      "group": "D",
+      "group_label": "Orthopedic / Non-Thoracic Bone X-Ray",
+      "anatomical_domain": "musculoskeletal",
+      "task_types": [
+        "classification"
+      ],
+      "project_tracks": [
+        5
+      ],
+      "sources": [
+        {
+          "provider": "stanford",
+          "identifier": "MURA-v1.1",
+          "url": "https://stanfordmlgroup.github.io/competitions/mura/",
+          "api_url": null,
+          "version": null,
+          "auth_required": true,
+          "auth_notes": "Official Stanford download (HTTP 200 live; requires academic data use form). Note: legacy Kaggle slug cjinny/mura returned HTTP 404 on live audit."
+        },
+        {
+          "provider": "kaggle",
+          "identifier": "cjinny/mura",
+          "url": "https://www.kaggle.com/datasets/cjinny/mura",
+          "api_url": "https://www.kaggle.com/api/v1/datasets/view/cjinny/mura",
+          "version": null,
+          "auth_required": true,
+          "auth_notes": "DEPRECATED/404 mirror detected during live audit; check active community MURA mirrors on Kaggle if needed."
+        }
+      ],
+      "expected_image_count": 40561,
+      "est_size_gb": 3.3,
+      "canonical_labels": [
+        "Normal",
+        "Abnormal"
+      ],
+      "has_patient_id": true,
+      "has_projection_meta": false,
+      "has_masks": false,
+      "has_bboxes": false,
+      "known_overlap_with": [],
+      "overlap_notes": "7 distinct upper-extremity body regions (ELBOW, FINGER, FOREARM, HAND, HUMERUS, SHOULDER, WRIST). Study-level labels shared across multiple views of same patient/study.",
+      "audit_priorities": [
+        "Parse anatomical region (XR_*) and patient_id from path for strict patient-level split",
+        "Stratify across both anatomical region AND Normal/Abnormal status"
+      ],
+      "live_scrape": [
+        {
+          "provider": "stanford",
+          "identifier": "MURA-v1.1",
+          "url": "https://stanfordmlgroup.github.io/competitions/mura/",
+          "http_status": 200,
+          "status": "LIVE_VERIFIED",
+          "live_title": "MURA Dataset: Towards Radiologist-Level Abnormality Detection in Musculoskeletal Radiographs"
+        },
+        {
+          "provider": "kaggle",
+          "identifier": "cjinny/mura",
+          "url": "https://www.kaggle.com/datasets/cjinny/mura",
+          "http_status": 404,
+          "status": "ERROR",
+          "error": "HTTP 404"
+        }
+      ]
+    },
+    {
+      "dataset_id": "fracatlas",
+      "name": "FracAtlas (Musculoskeletal Fracture Detection)",
+      "group": "D",
+      "group_label": "Orthopedic / Non-Thoracic Bone X-Ray",
+      "anatomical_domain": "musculoskeletal",
+      "task_types": [
+        "classification",
+        "object_detection",
+        "segmentation"
+      ],
+      "project_tracks": [
+        5
+      ],
+      "sources": [
+        {
+          "provider": "figshare",
+          "identifier": "22363012",
+          "url": "https://figshare.com/articles/dataset/The_dataset/22363012",
+          "api_url": "https://api.figshare.com/v2/articles/22363012",
+          "version": null,
+          "auth_required": false,
+          "auth_notes": "Public direct download via Figshare REST API v2 (no login required, ~350 MB)"
+        },
+        {
+          "provider": "kaggle",
+          "identifier": "mahmudulhasantasin/fracatlas-original-dataset",
+          "url": "https://www.kaggle.com/datasets/mahmudulhasantasin/fracatlas-original-dataset",
+          "api_url": "https://www.kaggle.com/api/v1/datasets/view/mahmudulhasantasin/fracatlas-original-dataset",
+          "version": null,
+          "auth_required": true,
+          "auth_notes": "Kaggle mirror of FracAtlas"
+        }
+      ],
+      "expected_image_count": 4083,
+      "est_size_gb": 0.35,
+      "canonical_labels": [
+        "Non_Fractured",
+        "Fractured"
+      ],
+      "has_patient_id": false,
+      "has_projection_meta": true,
+      "has_masks": true,
+      "has_bboxes": true,
+      "known_overlap_with": [],
+      "overlap_notes": "Severe class imbalance (~717 fractured vs ~3,366 non-fractured, ~17.5% positive). Contains hand, leg, hip, shoulder regions with COCO, Pascal VOC, and YOLO annotations.",
+      "audit_priorities": [
+        "Audit dataset.csv region flags (hand, leg, hip, shoulder) and frontal/lateral view",
+        "Validate YOLO/COCO bbox & polygon annotation integrity against fractured image list"
+      ],
+      "live_scrape": [
+        {
+          "provider": "figshare",
+          "identifier": "22363012",
+          "url": "https://figshare.com/articles/dataset/The_dataset/22363012",
+          "http_status": 200,
+          "status": "LIVE_VERIFIED",
+          "live_title": "FracAtlas: A Dataset for Fracture Classification, Localization and Segmentation of Musculoskeletal Radiographs",
+          "version": "7",
+          "doi": "10.6084/m9.figshare.22363012.v7",
+          "license": null,
+          "publish_date": "2026-06-13T00:36:14Z",
+          "file_count": 1,
+          "total_bytes": 338436460,
+          "total_size_human": "322.76 MB",
+          "files_sample": [
+            {
+              "filename": "FracAtlas.zip",
+              "size_bytes": 338436460,
+              "md5": "fe9da2c7c285915ebee69dfdab8fd396",
+              "download_url": "https://ndownloader.figshare.com/files/65518038"
+            }
+          ]
+        },
+        {
+          "provider": "kaggle",
+          "identifier": "mahmudulhasantasin/fracatlas-original-dataset",
+          "url": "https://www.kaggle.com/datasets/mahmudulhasantasin/fracatlas-original-dataset",
+          "http_status": 200,
+          "status": "LIVE_VERIFIED",
+          "live_title": "FracAtlas Original Dataset",
+          "license": {
+            "@type": "CreativeWork",
+            "name": "CC0: Public Domain",
+            "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "version": "1",
+          "content_size_reported": "338392057 bytes",
+          "encoding_format": "zip",
+          "auth_for_download": true
+        }
+      ]
+    },
+    {
+      "dataset_id": "mendeley_bone_fracture",
+      "name": "X-ray Bone Fracture Dataset (Mendeley)",
+      "group": "D",
+      "group_label": "Orthopedic / Non-Thoracic Bone X-Ray",
+      "anatomical_domain": "musculoskeletal",
+      "task_types": [
+        "classification"
+      ],
+      "project_tracks": [
+        5
+      ],
+      "sources": [
+        {
+          "provider": "mendeley",
+          "identifier": "8d9kn57pdj",
+          "url": "https://data.mendeley.com/datasets/8d9kn57pdj",
+          "api_url": "https://data.mendeley.com/public-api/datasets/8d9kn57pdj",
+          "version": null,
+          "auth_required": false,
+          "auth_notes": "Public direct download via Mendeley Data API (no login required)"
+        }
+      ],
+      "expected_image_count": 1000,
+      "est_size_gb": 1.96,
+      "canonical_labels": [
+        "Simple_Fracture",
+        "Comminuted_Fracture",
+        "Normal"
+      ],
+      "has_patient_id": false,
+      "has_projection_meta": false,
+      "has_masks": false,
+      "has_bboxes": false,
+      "known_overlap_with": [],
+      "overlap_notes": "Hospital radiograph collection focused on fracture sub-types (Simple vs Comminuted). AUDIT CATCH: Mendeley description confirms an extensive set of pre-augmented images is bundled — MUST separate raw vs augmented folders before splitting to prevent catastrophic data leakage!",
+      "audit_priorities": [
+        "Audit class balance, resolution distribution, and check for near-duplicate augmented copies",
+        "Cross-check pHash against FracAtlas before merging orthopedic datasets"
+      ],
+      "live_scrape": [
+        {
+          "provider": "mendeley",
+          "identifier": "8d9kn57pdj",
+          "url": "https://data.mendeley.com/datasets/8d9kn57pdj",
+          "http_status": 200,
+          "status": "LIVE_VERIFIED",
+          "live_title": "X-ray Bone Fracture Dataset: Comprehensive Imaging for Fracture Classification and Medical Research",
+          "version": "1",
+          "doi": "10.17632/8d9kn57pdj.1",
+          "license": "CC BY 4.0",
+          "publish_date": "2024-12-03T15:06:27.315Z",
+          "file_count": 1,
+          "folder_count": 0,
+          "total_bytes": 2102529928,
+          "total_size_human": "1.96 GB",
+          "files_sample": [
+            {
+              "filename": "Bone -Fracture.zip",
+              "size_bytes": 2102529928,
+              "content_type": "application/x-zip-compressed",
+              "sha256": "8ebc93ad0e1da7d8a25571c37c2d681f68e8eaccfa6fa5c9e59b1e8896a289d7",
+              "download_url": "https://data.mendeley.com/public-files/datasets/8d9kn57pdj/files/e8af0356-1d2f-4ae2-8407-002348aca996/file_downloaded"
+            }
+          ],
+          "all_files_count": 1
+        }
+      ]
+    }
+  ],
+  "overlap_matrix": [
+    {
+      "source_a": "tb_qatar_dhaka",
+      "source_b": "pulmonary_montgomery_shenzhen",
+      "risk": "CRITICAL",
+      "reason": "Direct image reuse of NLM Montgomery (138) & Shenzhen (662) scans.",
+      "mitigation": "Deduplicate by pHash (Hamming <= 6) & stem matching before train/val/test split."
+    },
+    {
+      "source_a": "pulmonary_montgomery_shenzhen",
+      "source_b": "shenzhen_montgomery_masks",
+      "risk": "CRITICAL",
+      "reason": "Same underlying X-ray images (with vs without binary lung masks).",
+      "mitigation": "Join as 1:1 image+mask pairs rather than treating as independent samples."
+    },
+    {
+      "source_a": "tb_qatar_dhaka",
+      "source_b": "covid19_radiography",
+      "risk": "HIGH",
+      "reason": "Both pull Normal scans from RSNA Pneumonia Challenge (~3,000+ overlapping Normals).",
+      "mitigation": "pHash + dHash deduplication cluster grouping; keep one canonical copy per cluster."
+    },
+    {
+      "source_a": "guangzhou_pneumonia",
+      "source_b": "covid19_radiography",
+      "risk": "CRITICAL",
+      "reason": "Viral Pneumonia class in COVID-19 Radiography is sourced directly from Guangzhou Pneumonia.",
+      "mitigation": "Deduplicate via pHash and flag pediatric vs adult age domain mismatch."
+    },
+    {
+      "source_a": "rsna_pneumonia_detection",
+      "source_b": "nih_chestxray14",
+      "risk": "CRITICAL",
+      "reason": "RSNA Pneumonia is an annotated DICOM subset derived directly from NIH ChestX-ray14.",
+      "mitigation": "Never place matching RSNA & NIH images across train/test boundaries; deduplicate via pHash."
+    },
+    {
+      "source_a": "v7labs_covid_segmentation",
+      "source_b": "covid19_radiography",
+      "risk": "MEDIUM",
+      "reason": "Both aggregate open COVID-19 X-ray repositories (e.g., ieee8023 / Cohen collection).",
+      "mitigation": "Run pHash clustering across all thoracic datasets before finalizing splits."
+    }
+  ]
+}

@@ -1,0 +1,168 @@
+{
+  "self_tests": {
+    "test_phash_cross_source_dedup": {
+      "passed": true,
+      "phash_hamming_png512_vs_jpg256": 2,
+      "primary_selected": "kaggle_512.png"
+    },
+    "test_zero_leakage_patient_split": {
+      "passed": true,
+      "split_counts": {
+        "train": 47,
+        "val": 12,
+        "dup_drop": 1
+      },
+      "patients_leaked": 0
+    },
+    "test_corner_marker_detector": {
+      "passed": true,
+      "clean_score": 0.0,
+      "marked_L_score": 0.7844
+    },
+    "test_patient_projection_parser": {
+      "passed": true,
+      "parsed_samples": [
+        [
+          "guangzhou_pneumonia_person100",
+          "Unknown"
+        ],
+        [
+          "chexpert_small_patient00042",
+          "Lateral"
+        ],
+        [
+          "nlm_MCUCXR_0015",
+          "PA"
+        ]
+      ]
+    },
+    "test_storage_guardrail": {
+      "passed": true,
+      "free_gb": 1.79,
+      "required_all_groups_gb": 367.08,
+      "blocked_safely": true
+    }
+  },
+  "testing_summary": {
+    "total_images": 6,
+    "per_source_breakdown": {
+      "local_testing_holdout (user_holdout)": {
+        "total": 6,
+        "corrupt": 0,
+        "blur_count": 2,
+        "blur_pct": 33.33,
+        "high_border_artifact_count": 2,
+        "high_border_artifact_pct": 33.33,
+        "width_median": 696,
+        "height_median": 726,
+        "formats": {
+          "jpg": 4,
+          "webp": 2
+        },
+        "labels": {
+          "Tuberculosis": 6
+        },
+        "projection_views": {
+          "Unknown": 6
+        }
+      }
+    }
+  },
+  "testing_dedup": {
+    "total_records": 6,
+    "unique_clusters": 5,
+    "duplicate_clusters": 1,
+    "duplicate_images_flagged": 1,
+    "cross_source_duplicate_clusters": 0
+  },
+  "legacy_audit": {
+    "legacy_csv": "outputs\\metadata_clean.csv",
+    "total_rows": 7208,
+    "sub_source_breakdown": {
+      "kaggle/belarus": {
+        "count": 306,
+        "labels": {
+          "TB": 306
+        },
+        "formats": {
+          "png": 306
+        },
+        "blur_count": 278,
+        "blur_pct": 90.85,
+        "corrupt_count": 0,
+        "median_resolution": "512x512"
+      },
+      "kaggle/nlm": {
+        "count": 800,
+        "labels": {
+          "Normal": 406,
+          "TB": 394
+        },
+        "formats": {
+          "png": 800
+        },
+        "blur_count": 387,
+        "blur_pct": 48.38,
+        "corrupt_count": 0,
+        "median_resolution": "512x512"
+      },
+      "kaggle/rsna": {
+        "count": 3094,
+        "labels": {
+          "Normal": 3094
+        },
+        "formats": {
+          "png": 3094
+        },
+        "blur_count": 295,
+        "blur_pct": 9.53,
+        "corrupt_count": 0,
+        "median_resolution": "512x512"
+      },
+      "mendeley/mendeley_single": {
+        "count": 3008,
+        "labels": {
+          "Normal": 514,
+          "TB": 2494
+        },
+        "formats": {
+          "jpg": 3008
+        },
+        "blur_count": 320,
+        "blur_pct": 10.64,
+        "corrupt_count": 0,
+        "median_resolution": "256x256"
+      }
+    }
+  },
+  "storage_by_group": {
+    "A": {
+      "output_dir": "C:\\Users\\USER\\Downloads\\Deteksi-Tuberkulosis-CNN",
+      "free_gb": 1.79,
+      "estimated_raw_gb": 6.77,
+      "required_with_margin_gb": 9.14,
+      "sufficient_space": false
+    },
+    "B": {
+      "output_dir": "C:\\Users\\USER\\Downloads\\Deteksi-Tuberkulosis-CNN",
+      "free_gb": 1.79,
+      "estimated_raw_gb": 13.53,
+      "required_with_margin_gb": 18.27,
+      "sufficient_space": false
+    },
+    "C": {
+      "output_dir": "C:\\Users\\USER\\Downloads\\Deteksi-Tuberkulosis-CNN",
+      "free_gb": 1.79,
+      "estimated_raw_gb": 246.0,
+      "required_with_margin_gb": 332.1,
+      "sufficient_space": false
+    },
+    "D": {
+      "output_dir": "C:\\Users\\USER\\Downloads\\Deteksi-Tuberkulosis-CNN",
+      "free_gb": 1.79,
+      "estimated_raw_gb": 5.61,
+      "required_with_margin_gb": 7.57,
+      "sufficient_space": false
+    }
+  }
+}
