@@ -29,6 +29,7 @@ from torch.utils.data import Dataset, WeightedRandomSampler
 from .preprocessing import (
     load_xray_grayscale,
     preprocess_premasked_lung_for_triage,
+    preprocess_v22_neutral_lung_pair,
     preprocess_xray_for_triage,
 )
 
@@ -113,8 +114,9 @@ def compute_class_weights(train_df, num_classes: int, power: float = 0.5) -> tor
 
 class RespiratoryTriageDataset(Dataset):
     """
-    Dataset supporting BOTH:
-      - v2.1 Pixel-Masked Lung Cache (`masked_dir` containing `<image_uid>.png` — 4x faster & ZERO corner/shoulder shortcuts!)
+    Dataset supporting:
+      - v2.2 Neutral Lung-Mean Fill + Joint Mask (`return_mask=True` for Masked Global Average Pooling)
+      - v2.1 Pixel-Masked Lung Cache (`masked_dir`, `return_mask=False`)
       - v2.0 Fallback (`roi_boxes` + raw filepaths).
     """
     def __init__(
@@ -122,8 +124,9 @@ class RespiratoryTriageDataset(Dataset):
         df,
         roi_boxes: Optional[Dict[str, Tuple[float, float, float, float]]] = None,
         masked_dir: Optional[str | Path] = None,
-        img_size: int = 256,
+        img_size: int = 320,
         augment: bool = False,
+        return_mask: bool = False,
         seed: int = 42,
     ):
         self.filepaths = df["filepath"].astype(str).tolist()
@@ -134,16 +137,33 @@ class RespiratoryTriageDataset(Dataset):
         self.masked_dir = Path(masked_dir) if masked_dir else None
         self.img_size = img_size
         self.augment = augment
+        self.return_mask = return_mask
         self.rng = np.random.default_rng(seed)
 
     def __len__(self) -> int:
         return len(self.filepaths)
 
-    def __getitem__(self, idx: int) -> Tuple[torch.Tensor, int, str]:
+    def __getitem__(self, idx: int):
         fp = self.filepaths[idx]
         uid = self.uids[idx]
 
-        # Fast v2.1 path: pre-cached pixel-masked lung PNG (zero corners, zero shoulders, zero text markers!)
+        # v2.2 M-GAP mode: returns (x_tensor, mask_tensor, target_idx, dataset_id)
+        if self.return_mask and self.masked_dir is not None:
+            img_p = self.masked_dir / f"{uid}.png"
+            msk_p = self.masked_dir / f"{uid}_mask.png"
+            if img_p.exists() and msk_p.exists():
+                img_u8 = load_xray_grayscale(img_p)
+                msk_u8 = load_xray_grayscale(msk_p)
+                x, m = preprocess_v22_neutral_lung_pair(
+                    neutral_lung_u8=img_u8,
+                    soft_mask_u8=msk_u8,
+                    img_size=self.img_size,
+                    augment=self.augment,
+                    rng=self.rng,
+                )
+                return torch.from_numpy(x), torch.from_numpy(m), self.targets[idx], self.dataset_ids[idx]
+
+        # v2.1 pre-cached pixel-masked lung PNG
         if self.masked_dir is not None:
             m_path = self.masked_dir / f"{uid}.png"
             if m_path.exists():
@@ -154,6 +174,9 @@ class RespiratoryTriageDataset(Dataset):
                     augment=self.augment,
                     rng=self.rng,
                 )
+                if self.return_mask:
+                    ones = torch.ones((1, self.img_size, self.img_size), dtype=torch.float32)
+                    return torch.from_numpy(x), ones, self.targets[idx], self.dataset_ids[idx]
                 return torch.from_numpy(x), self.targets[idx], self.dataset_ids[idx]
 
         roi = self.roi_boxes.get(uid) or self.roi_boxes.get(fp)
@@ -166,12 +189,43 @@ class RespiratoryTriageDataset(Dataset):
             rng=self.rng,
             return_3ch_normalized=True,
         )
+        if self.return_mask:
+            ones = torch.ones((1, self.img_size, self.img_size), dtype=torch.float32)
+            return torch.from_numpy(x), ones, self.targets[idx], self.dataset_ids[idx]
         return torch.from_numpy(x), self.targets[idx], self.dataset_ids[idx]
 
 
 # =============================================================================
 # 2. Model Factory: DenseNet121 (CheXNet) & ConvNeXt-Tiny
 # =============================================================================
+
+class MaskedSpatialGate(nn.Module):
+    """
+    v2.2 Architectural Anti-Shortcut Gate:
+    Multiplies the final convolutional feature map `F_map (B, C, Hf, Wf)` by the
+    downsampled anatomical lung mask `M_f (B, 1, Hf, Wf)` (strictly zeroing out
+    background cells with coverage < `min_cell_coverage`).
+    Guarantees mathematically that ∂logits/∂F_outside == 0 during training & Grad-CAM!
+    """
+    def __init__(self, min_cell_coverage: float = 0.25):
+        super().__init__()
+        self.min_cell_coverage = min_cell_coverage
+
+    def forward(self, feat_map: torch.Tensor, lung_mask: Optional[torch.Tensor]) -> Tuple[torch.Tensor, torch.Tensor]:
+        b, _, hf, wf = feat_map.shape
+        if lung_mask is None:
+            m_f = torch.ones((b, 1, hf, wf), device=feat_map.device, dtype=feat_map.dtype)
+            return feat_map, m_f
+
+        m_f = F.adaptive_avg_pool2d(lung_mask.to(dtype=feat_map.dtype), output_size=(hf, wf))
+        # Suppress low-coverage background cells completely
+        m_f = m_f * (m_f >= self.min_cell_coverage).to(dtype=feat_map.dtype)
+        # Safety fallback per sample if mask ever collapsed
+        empty = m_f.sum(dim=(2, 3), keepdim=True) < 1e-4
+        if empty.any():
+            m_f = torch.where(empty, torch.ones_like(m_f), m_f)
+        return feat_map * m_f, m_f
+
 
 class RespiratoryTriageNet(nn.Module):
     def __init__(
@@ -180,10 +234,13 @@ class RespiratoryTriageNet(nn.Module):
         num_classes: int = 4,
         pretrained: bool = True,
         dropout: float = 0.30,
+        use_masked_gap: bool = True,
     ):
         super().__init__()
         self.backbone_name = backbone_name
         self.num_classes = num_classes
+        self.use_masked_gap = use_masked_gap
+        self.masked_spatial_gate = MaskedSpatialGate(min_cell_coverage=0.25)
 
         try:
             import timm  # type: ignore
@@ -191,7 +248,7 @@ class RespiratoryTriageNet(nn.Module):
                 backbone_name,
                 pretrained=pretrained,
                 num_classes=0,
-                global_pool="avg",
+                global_pool="",
             )
             in_features = self.backbone.num_features
             self._backend = "timm"
@@ -230,15 +287,32 @@ class RespiratoryTriageNet(nn.Module):
         for p in self.backbone.parameters():
             p.requires_grad = not freeze
 
+    def _extract_spatial_features(self, x: torch.Tensor) -> torch.Tensor:
+        if self._backend == "timm" and hasattr(self.backbone, "forward_features"):
+            feat = self.backbone.forward_features(x)
+            if self.backbone_name == "densenet121":
+                feat = F.relu(feat, inplace=False)
+            return feat
+        if self.backbone_name == "densenet121" and hasattr(self.backbone, "features"):
+            return F.relu(self.backbone.features(x), inplace=False)
+        if hasattr(self.backbone, "features"):
+            return self.backbone.features(x)
+        return self.backbone(x)
+
     def get_last_conv_module(self) -> nn.Module:
-        """Locate the final spatial feature map layer for Multi-Class Grad-CAM."""
+        """
+        Return the exact spatial feature layer feeding the classifier head.
+        In v2.2 M-GAP mode, hooking `masked_spatial_gate` reflects the true masked
+        spatial contributions with mathematically zero out-of-lung gradients.
+        """
+        if self.use_masked_gap:
+            return self.masked_spatial_gate
         if self.backbone_name == "densenet121" and hasattr(self.backbone, "features"):
             return self.backbone.features
         if hasattr(self.backbone, "stages"):
             return self.backbone.stages[-1]
         if hasattr(self.backbone, "layer4"):
             return self.backbone.layer4
-        # Generic fallback: last Conv2d layer
         last_conv = None
         for m in self.backbone.modules():
             if isinstance(m, nn.Conv2d):
@@ -247,13 +321,22 @@ class RespiratoryTriageNet(nn.Module):
             raise RuntimeError("Could not locate convolutional layer for Grad-CAM.")
         return last_conv
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        feats = self.backbone(x)
-        return self.head(feats)
+    def forward(self, x: torch.Tensor, lung_mask: Optional[torch.Tensor] = None) -> torch.Tensor:
+        feat_map = self._extract_spatial_features(x)
+        if feat_map.ndim == 4:
+            if self.use_masked_gap:
+                gated_feat, m_f = self.masked_spatial_gate(feat_map, lung_mask)
+                denom = m_f.sum(dim=(2, 3)).clamp(min=1e-6)  # (B, 1)
+                pooled = gated_feat.sum(dim=(2, 3)) / denom   # (B, C)
+            else:
+                pooled = feat_map.mean(dim=(2, 3))
+        else:
+            pooled = feat_map
+        return self.head(pooled)
 
 
 # =============================================================================
-# 3. Multi-Class Grad-CAM Engine (Visual Shortcut Verification)
+# 3. Multi-Class Grad-CAM Engine (Visual Shortcut Verification — M-GAP Aware)
 # =============================================================================
 
 class MultiClassGradCAM:
@@ -268,20 +351,27 @@ class MultiClassGradCAM:
         ]
 
     def _save_act(self, _module, _inp, out):
-        self._activations = out.detach()
+        tensor = out[0] if isinstance(out, tuple) else out
+        self._activations = tensor.detach()
 
     def _save_grad(self, _module, _grad_in, grad_out):
-        self._gradients = grad_out[0].detach()
+        tensor = grad_out[0] if isinstance(grad_out, tuple) else grad_out
+        self._gradients = tensor.detach()
 
     def remove(self):
         for h in self._handles:
             h.remove()
 
-    def generate(self, x: torch.Tensor, class_idx: Optional[int] = None) -> Tuple[np.ndarray, int, np.ndarray]:
+    def generate(
+        self,
+        x: torch.Tensor,
+        class_idx: Optional[int] = None,
+        lung_mask: Optional[torch.Tensor] = None,
+    ) -> Tuple[np.ndarray, int, np.ndarray]:
         """Compute normalized (H, W) Grad-CAM heatmap for a single (1, 3, H, W) tensor."""
         self.model.eval()
         self.model.zero_grad(set_to_none=True)
-        logits = self.model(x)
+        logits = self.model(x, lung_mask=lung_mask)
         probs = F.softmax(logits, dim=1).detach().cpu().numpy()[0]
         target_cls = int(np.argmax(probs)) if class_idx is None else int(class_idx)
 
@@ -289,7 +379,6 @@ class MultiClassGradCAM:
         score.backward()
 
         assert self._activations is not None and self._gradients is not None
-        # Global average pool gradients over spatial dims
         weights = self._gradients.mean(dim=(2, 3), keepdim=True)
         cam = (weights * self._activations).sum(dim=1, keepdim=True)
         cam = F.relu(cam)

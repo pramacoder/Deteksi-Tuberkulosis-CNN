@@ -158,6 +158,165 @@ def apply_pixel_lung_mask_and_crop(
     return masked_u8, mask_u8, True
 
 
+def apply_neutral_lung_mask_and_crop(
+    img_gray: np.ndarray,
+    mask_prob: Optional[np.ndarray],
+    img_size: int = 320,
+) -> Tuple[np.ndarray, np.ndarray, bool]:
+    """
+    v2.2 Anti-Silhouette-Shortcut Neutral Lung-Mean Fill + Tight Lung Crop:
+      1. Build hole-filled, dilated (10px), feathered (sigma=5) soft lung mask from Stage-1 U-Net.
+      2. Tight-crop BOTH image and mask around the lungs (eliminating shoulders & corners).
+      3. Resize BOTH to `(img_size, img_size)` using `INTER_AREA` BEFORE CLAHE.
+      4. Apply CLAHE (`clipLimit=2.0, grid=8x8`), compute per-image `lung_median` inside the
+         lung core (`mask >= 0.5`), and blend:
+             `neutral_img = eq * soft_mask + lung_median * (1 - soft_mask)`
+         This eliminates BOTH corner/shoulder markers AND the artificial black-to-gray
+         silhouette cliff that caused COVID-19 edge shortcuts in v2.1!
+    Returns `(neutral_lung_u8, soft_mask_u8, used_unet_mask)`.
+    """
+    if mask_prob is None:
+        cropped = crop_by_relative_box(img_gray, roi_box=None, fallback_fraction=0.88)
+        resized = cv2.resize(cropped, (img_size, img_size), interpolation=cv2.INTER_AREA)
+        eq = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(resized)
+        return eq, np.full((img_size, img_size), 255, dtype=np.uint8), False
+
+    soft_mask, roi_box = build_soft_lung_mask(mask_prob, threshold=0.45, dilate_px=10, feather_sigma=5.0)
+    if soft_mask is None:
+        cropped = crop_by_relative_box(img_gray, roi_box=None, fallback_fraction=0.88)
+        resized = cv2.resize(cropped, (img_size, img_size), interpolation=cv2.INTER_AREA)
+        eq = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(resized)
+        return eq, np.full((img_size, img_size), 255, dtype=np.uint8), False
+
+    img_crop = crop_by_relative_box(img_gray, roi_box=roi_box)
+    mh, mw = soft_mask.shape[:2]
+    mx1, my1 = max(0, int(round(roi_box[0] * mw))), max(0, int(round(roi_box[1] * mh)))
+    mx2, my2 = min(mw, max(mx1 + 2, int(round(roi_box[2] * mw)))), min(mh, max(my1 + 2, int(round(roi_box[3] * mh))))
+    mask_crop = soft_mask[my1:my2, mx1:mx2]
+
+    ch, cw = img_crop.shape[:2]
+    interp = cv2.INTER_AREA if (ch > img_size or cw > img_size) else cv2.INTER_LINEAR
+    img_res = cv2.resize(img_crop, (img_size, img_size), interpolation=interp)
+    mask_res = cv2.resize(mask_crop, (img_size, img_size), interpolation=cv2.INTER_LINEAR)
+
+    eq = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(img_res).astype(np.float32)
+    lung_core = mask_res >= 0.5
+    fill_val = float(np.median(eq[lung_core])) if np.any(lung_core) else float(np.median(eq))
+
+    neutral = eq * mask_res + fill_val * (1.0 - mask_res)
+    neutral_u8 = np.clip(neutral, 0, 255).astype(np.uint8)
+    mask_u8 = np.clip(mask_res * 255.0, 0, 255).astype(np.uint8)
+    return neutral_u8, mask_u8, True
+
+
+def apply_joint_image_mask_aug(
+    img_u8: np.ndarray,
+    mask_u8: np.ndarray,
+    rng: np.random.Generator,
+    p_jpeg: float = 0.60,
+    p_res_jitter: float = 0.50,
+    p_affine: float = 0.70,
+    p_hflip: float = 0.50,
+    p_contrast: float = 0.60,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """
+    v2.2 Joint Geometric + Domain-Invariance Augmentation for (neutral_lung_img, lung_mask).
+    Applies identical horizontal flip and affine matrix M to BOTH image and mask so
+    Masked Global Average Pooling (M-GAP) remains 100% spatially aligned during training!
+    """
+    out = img_u8.copy()
+    m_out = mask_u8.copy()
+    h, w = out.shape[:2]
+
+    core = m_out >= 127
+    fill_val = int(round(float(np.median(out[core])))) if np.any(core) else 128
+
+    # 1. Resolution jitter (image only)
+    if rng.random() < p_res_jitter:
+        scale = float(rng.uniform(0.55, 0.95))
+        sh, sw = max(64, int(h * scale)), max(64, int(w * scale))
+        down = cv2.resize(out, (sw, sh), interpolation=cv2.INTER_AREA)
+        out = cv2.resize(down, (w, h), interpolation=cv2.INTER_LINEAR)
+
+    # 2. Simulated JPEG compression artifacts (destroys PNG vs JPG domain shortcut!)
+    if rng.random() < p_jpeg:
+        q = int(rng.integers(50, 96))
+        ok, enc = cv2.imencode(".jpg", out, [int(cv2.IMWRITE_JPEG_QUALITY), q])
+        if ok:
+            dec = cv2.imdecode(enc, cv2.IMREAD_GRAYSCALE)
+            if dec is not None:
+                out = dec
+
+    # 3. Joint Horizontal Flip
+    if rng.random() < p_hflip:
+        out = cv2.flip(out, 1)
+        m_out = cv2.flip(m_out, 1)
+
+    # 4. Joint Mild Affine (exact same M for image and lung mask!)
+    if rng.random() < p_affine:
+        angle = float(rng.uniform(-10.0, 10.0))
+        scale = float(rng.uniform(0.92, 1.08))
+        tx = float(rng.uniform(-0.05, 0.05) * w)
+        ty = float(rng.uniform(-0.05, 0.05) * h)
+        M = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), angle, scale)
+        M[0, 2] += tx
+        M[1, 2] += ty
+        out = cv2.warpAffine(out, M, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=fill_val)
+        m_out = cv2.warpAffine(m_out, M, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+
+    # 5. Mild brightness/contrast jitter blended cleanly with mask
+    if rng.random() < p_contrast:
+        alpha = float(rng.uniform(0.88, 1.12))
+        beta = float(rng.uniform(-12.0, 12.0))
+        mf = m_out.astype(np.float32) / 255.0
+        jittered = np.clip(out.astype(np.float32) * alpha + beta, 0, 255)
+        new_fill = float(np.clip(fill_val * alpha + beta, 0, 255))
+        out = np.clip(jittered * mf + new_fill * (1.0 - mf), 0, 255).astype(np.uint8)
+
+    # 6. Mild neutral-fill random cutout inside image (prevents overfitting to single regions)
+    if rng.random() < 0.35:
+        for _ in range(int(rng.integers(1, 3))):
+            ph = int(rng.integers(max(8, h // 16), max(12, h // 8)))
+            pw = int(rng.integers(max(8, w // 16), max(12, w // 8)))
+            cy = int(rng.integers(0, max(1, h - ph)))
+            cx = int(rng.integers(0, max(1, w - pw)))
+            out[cy : cy + ph, cx : cx + pw] = fill_val
+
+    return out, m_out
+
+
+def preprocess_v22_neutral_lung_pair(
+    neutral_lung_u8: np.ndarray,
+    soft_mask_u8: np.ndarray,
+    img_size: int = 320,
+    augment: bool = False,
+    rng: Optional[np.random.Generator] = None,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """
+    v2.2 Stage-2 Loader returning BOTH:
+      - `x`: (3, img_size, img_size) ImageNet-normalized float32 neutral-filled lung tensor
+      - `m`: (1, img_size, img_size) float32 soft lung mask in [0.0, 1.0] for M-GAP
+    """
+    img = neutral_lung_u8
+    msk = soft_mask_u8
+    if img.shape[0] != img_size or img.shape[1] != img_size:
+        img = cv2.resize(img, (img_size, img_size), interpolation=cv2.INTER_AREA)
+    if msk.shape[0] != img_size or msk.shape[1] != img_size:
+        msk = cv2.resize(msk, (img_size, img_size), interpolation=cv2.INTER_LINEAR)
+
+    if augment:
+        if rng is None:
+            rng = np.random.default_rng()
+        img, msk = apply_joint_image_mask_aug(img, msk, rng)
+
+    img_f = img.astype(np.float32) / 255.0
+    rgb = np.stack([img_f, img_f, img_f], axis=-1)
+    rgb = (rgb - IMAGENET_MEAN) / IMAGENET_STD
+    x_chw = np.transpose(rgb, (2, 0, 1)).astype(np.float32)
+    m_chw = (msk.astype(np.float32) / 255.0)[None, :, :]
+    return x_chw, m_chw
+
+
 def extract_lung_roi_box(
     mask_prob: np.ndarray,
     threshold: float = 0.5,

@@ -18,12 +18,14 @@ import numpy as np
 
 from .preprocessing import (
     apply_domain_invariance_aug,
+    apply_neutral_lung_mask_and_crop,
     apply_pixel_lung_mask_and_crop,
     build_soft_lung_mask,
     crop_by_relative_box,
     extract_lung_roi_box,
     load_xray_grayscale,
     preprocess_premasked_lung_for_triage,
+    preprocess_v22_neutral_lung_pair,
     preprocess_xray_for_triage,
 )
 
@@ -61,6 +63,16 @@ def run_all_checks() -> None:
     t_masked = preprocess_premasked_lung_for_triage(masked_u8, img_size=256, augment=True, rng=np.random.default_rng(7))
     assert t_masked.shape == (3, 256, 256) and np.isfinite(t_masked).all()
     print(f"[PASS] 2b. v2.1 Pixel-Level Soft Lung Masking filled internal hole & zeroed corners -> box={tight_box}")
+
+    # 2c. Test v2.2 Neutral Lung-Mean Fill & Joint Image+Mask Augmentation (320x320)
+    neutral_u8, n_mask_u8, used_n = apply_neutral_lung_mask_and_crop(synth_xray, mask_with_hole, img_size=320)
+    assert used_n is True and neutral_u8.shape == (320, 320) and n_mask_u8.shape == (320, 320)
+    # Corner must match neutral lung fill (NOT pitch-black 0 and NOT white 'L' text 255!)
+    assert 40 < int(neutral_u8[0, 0]) < 220 and int(neutral_u8[0, 0]) == int(neutral_u8[0, 319]), "Neutral fill mismatch!"
+    x_v22, m_v22 = preprocess_v22_neutral_lung_pair(neutral_u8, n_mask_u8, img_size=320, augment=True, rng=np.random.default_rng(9))
+    assert x_v22.shape == (3, 320, 320) and m_v22.shape == (1, 320, 320)
+    assert float(m_v22.min()) >= 0.0 and float(m_v22.max()) <= 1.0 and np.isfinite(x_v22).all()
+    print(f"[PASS] 2c. v2.2 Neutral Lung-Mean Fill (fill={int(neutral_u8[0,0])}) & joint 320px image+mask aug verified")
 
     # 3. Test preprocessing + JPEG/res augmentation on real Testing/ X-rays
     testing_dir = Path("Testing")
