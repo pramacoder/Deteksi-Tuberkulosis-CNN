@@ -1,0 +1,377 @@
+"""
+Stage 2: Multi-Class Respiratory Triage Modeling Engine (Normal, Tuberculosis, Pneumonia, COVID-19).
+
+Key Scientific Design Choices (directly addressing EDA findings: Cramér's V = 0.6409):
+  1. Backbone: DenseNet121 (CheXNet gold-standard) + ConvNeXt-Tiny (modern challenger) via `timm`
+     with automatic `torchvision` fallback.
+  2. Tempered 2D Domain-Balanced Sampling: Weights each training sample by
+     `1 / count(triage_class, dataset_id)^alpha` (alpha=0.75) so minority sub-sources
+     (e.g., Montgomery/Shenzhen TB) aren't drowned out by majority sources.
+  3. Label-Smoothed Weighted Cross-Entropy Loss (`label_smoothing=0.05`) preventing
+     overconfident False Negatives on Tuberculosis.
+  4. Mandatory Per-`dataset_id` Domain-Shift Evaluation + Per-Class Clinical Threshold
+     Optimization (targeting TB Sensitivity >= 0.95).
+  5. Multi-Class Grad-CAM Engine to audit that predictions focus INSIDE the lung parenchyma.
+"""
+
+from __future__ import annotations
+from collections import Counter
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import cv2
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from torch.utils.data import Dataset, WeightedRandomSampler
+
+from .preprocessing import load_xray_grayscale, preprocess_xray_for_triage
+
+
+TRIAGE_4_CLASSES = ["Normal", "Tuberculosis", "Pneumonia", "COVID-19"]
+
+HARMONIZED_TO_TRIAGE_4 = {
+    "Normal": "Normal",
+    "Tuberculosis": "Tuberculosis",
+    "Pneumonia": "Pneumonia",
+    "Pneumonia_Bacterial": "Pneumonia",
+    "Pneumonia_Viral": "Pneumonia",
+    "Pneumonia_Unspecified": "Pneumonia",
+    "COVID-19": "COVID-19",
+}
+
+
+def prepare_triage_dataframe(df_harmonized, include_lung_opacity: bool = False):
+    """
+    Filter `master_index_harmonized.csv` to clean, deduplicated, thoracic classification rows
+    and map harmonized clinical labels into canonical 4-class (or 5-class) respiratory triage labels.
+    """
+    df = df_harmonized.copy()
+    df["is_corrupt"] = df["is_corrupt"].astype(str).str.strip().str.lower().isin(["true", "1"])
+    df["is_primary_copy"] = df["is_primary_copy"].astype(str).str.strip().str.lower().isin(["true", "1"])
+
+    label_map = dict(HARMONIZED_TO_TRIAGE_4)
+    class_names = list(TRIAGE_4_CLASSES)
+    if include_lung_opacity:
+        label_map["Lung_Opacity"] = "Lung_Opacity"
+        class_names.append("Lung_Opacity")
+
+    df = df[
+        (df["anatomical_domain"] == "thoracic")
+        & (df["asset_role"] == "classification")
+        & (~df["is_corrupt"])
+        & (df["is_primary_copy"])
+        & (df["recommended_split"].isin(["train", "val", "test"]))
+    ].copy()
+
+    df["triage_label"] = df["harmonized_label"].map(label_map)
+    df = df[df["triage_label"].notna()].copy()
+
+    cls_to_idx = {c: i for i, c in enumerate(class_names)}
+    df["target_idx"] = df["triage_label"].map(cls_to_idx).astype(int)
+    df["domain_stratum"] = df["triage_label"].astype(str) + "__" + df["dataset_id"].astype(str)
+    return df.reset_index(drop=True), class_names
+
+
+def build_2d_domain_balanced_sampler(
+    train_df,
+    alpha: float = 0.75,
+) -> Tuple[WeightedRandomSampler, np.ndarray]:
+    """
+    Tempered inverse-frequency 2D sampling across `(triage_label x dataset_id)` strata.
+    Directly neutralizes Cramér's V = 0.6409 source-label confounding during SGD.
+    """
+    strata = train_df["domain_stratum"].tolist()
+    counts = Counter(strata)
+    sample_weights = np.array([1.0 / (counts[s] ** alpha) for s in strata], dtype=np.float64)
+    sample_weights = sample_weights / sample_weights.mean()
+    sampler = WeightedRandomSampler(
+        weights=torch.from_numpy(sample_weights).double(),
+        num_samples=len(sample_weights),
+        replacement=True,
+    )
+    return sampler, sample_weights
+
+
+def compute_class_weights(train_df, num_classes: int, power: float = 0.5) -> torch.Tensor:
+    """Square-root damped inverse class weights for stable multi-class cross-entropy."""
+    counts = Counter(train_df["target_idx"].tolist())
+    total = sum(counts.values())
+    w = []
+    for c in range(num_classes):
+        cnt = max(counts.get(c, 1), 1)
+        w.append((total / (num_classes * cnt)) ** power)
+    w_arr = np.array(w, dtype=np.float32)
+    w_arr = w_arr / w_arr.mean()
+    return torch.from_numpy(w_arr)
+
+
+class RespiratoryTriageDataset(Dataset):
+    """Dataset applying Stage-1 Lung ROI cropping + Anti-Clever-Hans preprocessing."""
+    def __init__(
+        self,
+        df,
+        roi_boxes: Optional[Dict[str, Tuple[float, float, float, float]]] = None,
+        img_size: int = 256,
+        augment: bool = False,
+        seed: int = 42,
+    ):
+        self.filepaths = df["filepath"].astype(str).tolist()
+        self.targets = df["target_idx"].astype(int).tolist()
+        self.dataset_ids = df["dataset_id"].astype(str).tolist()
+        self.uids = df["image_uid"].astype(str).tolist()
+        self.roi_boxes = roi_boxes or {}
+        self.img_size = img_size
+        self.augment = augment
+        self.rng = np.random.default_rng(seed)
+
+    def __len__(self) -> int:
+        return len(self.filepaths)
+
+    def __getitem__(self, idx: int) -> Tuple[torch.Tensor, int, str]:
+        fp = self.filepaths[idx]
+        uid = self.uids[idx]
+        roi = self.roi_boxes.get(uid) or self.roi_boxes.get(fp)
+        img = load_xray_grayscale(fp)
+        x = preprocess_xray_for_triage(
+            img_gray=img,
+            img_size=self.img_size,
+            roi_box=roi,
+            augment=self.augment,
+            rng=self.rng,
+            return_3ch_normalized=True,
+        )
+        return torch.from_numpy(x), self.targets[idx], self.dataset_ids[idx]
+
+
+# =============================================================================
+# 2. Model Factory: DenseNet121 (CheXNet) & ConvNeXt-Tiny
+# =============================================================================
+
+class RespiratoryTriageNet(nn.Module):
+    def __init__(
+        self,
+        backbone_name: str = "densenet121",
+        num_classes: int = 4,
+        pretrained: bool = True,
+        dropout: float = 0.30,
+    ):
+        super().__init__()
+        self.backbone_name = backbone_name
+        self.num_classes = num_classes
+
+        try:
+            import timm  # type: ignore
+            self.backbone = timm.create_model(
+                backbone_name,
+                pretrained=pretrained,
+                num_classes=0,
+                global_pool="avg",
+            )
+            in_features = self.backbone.num_features
+            self._backend = "timm"
+        except Exception:
+            import torchvision.models as tvm  # type: ignore
+            if backbone_name == "densenet121":
+                weights = tvm.DenseNet121_Weights.DEFAULT if pretrained else None
+                m = tvm.densenet121(weights=weights)
+                in_features = m.classifier.in_features
+                m.classifier = nn.Identity()
+                self.backbone = m
+            elif "convnext" in backbone_name:
+                weights = tvm.ConvNeXt_Tiny_Weights.DEFAULT if pretrained else None
+                m = tvm.convnext_tiny(weights=weights)
+                in_features = m.classifier[2].in_features
+                m.classifier[2] = nn.Identity()
+                self.backbone = m
+            else:
+                weights = tvm.ResNet50_Weights.DEFAULT if pretrained else None
+                m = tvm.resnet50(weights=weights)
+                in_features = m.fc.in_features
+                m.fc = nn.Identity()
+                self.backbone = m
+            self._backend = "torchvision"
+
+        self.head = nn.Sequential(
+            nn.LayerNorm(in_features),
+            nn.Dropout(dropout),
+            nn.Linear(in_features, 256),
+            nn.GELU(),
+            nn.Dropout(dropout * 0.5),
+            nn.Linear(256, num_classes),
+        )
+
+    def freeze_backbone(self, freeze: bool = True) -> None:
+        for p in self.backbone.parameters():
+            p.requires_grad = not freeze
+
+    def get_last_conv_module(self) -> nn.Module:
+        """Locate the final spatial feature map layer for Multi-Class Grad-CAM."""
+        if self.backbone_name == "densenet121" and hasattr(self.backbone, "features"):
+            return self.backbone.features
+        if hasattr(self.backbone, "stages"):
+            return self.backbone.stages[-1]
+        if hasattr(self.backbone, "layer4"):
+            return self.backbone.layer4
+        # Generic fallback: last Conv2d layer
+        last_conv = None
+        for m in self.backbone.modules():
+            if isinstance(m, nn.Conv2d):
+                last_conv = m
+        if last_conv is None:
+            raise RuntimeError("Could not locate convolutional layer for Grad-CAM.")
+        return last_conv
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        feats = self.backbone(x)
+        return self.head(feats)
+
+
+# =============================================================================
+# 3. Multi-Class Grad-CAM Engine (Visual Shortcut Verification)
+# =============================================================================
+
+class MultiClassGradCAM:
+    def __init__(self, model: RespiratoryTriageNet, target_layer: Optional[nn.Module] = None):
+        self.model = model
+        self.target_layer = target_layer or model.get_last_conv_module()
+        self._activations: Optional[torch.Tensor] = None
+        self._gradients: Optional[torch.Tensor] = None
+        self._handles = [
+            self.target_layer.register_forward_hook(self._save_act),
+            self.target_layer.register_full_backward_hook(self._save_grad),
+        ]
+
+    def _save_act(self, _module, _inp, out):
+        self._activations = out.detach()
+
+    def _save_grad(self, _module, _grad_in, grad_out):
+        self._gradients = grad_out[0].detach()
+
+    def remove(self):
+        for h in self._handles:
+            h.remove()
+
+    def generate(self, x: torch.Tensor, class_idx: Optional[int] = None) -> Tuple[np.ndarray, int, np.ndarray]:
+        """Compute normalized (H, W) Grad-CAM heatmap for a single (1, 3, H, W) tensor."""
+        self.model.eval()
+        self.model.zero_grad(set_to_none=True)
+        logits = self.model(x)
+        probs = F.softmax(logits, dim=1).detach().cpu().numpy()[0]
+        target_cls = int(np.argmax(probs)) if class_idx is None else int(class_idx)
+
+        score = logits[0, target_cls]
+        score.backward()
+
+        assert self._activations is not None and self._gradients is not None
+        # Global average pool gradients over spatial dims
+        weights = self._gradients.mean(dim=(2, 3), keepdim=True)
+        cam = (weights * self._activations).sum(dim=1, keepdim=True)
+        cam = F.relu(cam)
+        cam = F.interpolate(cam, size=x.shape[2:], mode="bilinear", align_corners=False)
+        cam_np = cam.squeeze().cpu().numpy()
+        c_min, c_max = float(cam_np.min()), float(cam_np.max())
+        if c_max > c_min:
+            cam_np = (cam_np - c_min) / (c_max - c_min)
+        else:
+            cam_np = np.zeros_like(cam_np)
+        return cam_np, target_cls, probs
+
+
+# =============================================================================
+# 4. Per-Source Domain-Shift Evaluation & Clinical TB Threshold Calibration
+# =============================================================================
+
+def evaluate_predictions_with_domain_breakdown(
+    y_true: np.ndarray,
+    probs: np.ndarray,
+    dataset_ids: List[str],
+    class_names: List[str],
+) -> Dict[str, Any]:
+    """
+    Compute aggregate clinical metrics AND mandatory per-`dataset_id` domain-shift metrics
+    (as required by `data_differences.md` §2.6).
+    """
+    from sklearn.metrics import (
+        accuracy_score,
+        classification_report,
+        confusion_matrix,
+        f1_score,
+        roc_auc_score,
+    )
+
+    y_pred = np.argmax(probs, axis=1)
+    report: Dict[str, Any] = {
+        "overall_accuracy": round(float(accuracy_score(y_true, y_pred)), 4),
+        "macro_f1": round(float(f1_score(y_true, y_pred, average="macro", zero_division=0)), 4),
+        "weighted_f1": round(float(f1_score(y_true, y_pred, average="weighted", zero_division=0)), 4),
+        "confusion_matrix": confusion_matrix(y_true, y_pred, labels=list(range(len(class_names)))).tolist(),
+        "per_class": classification_report(
+            y_true, y_pred, labels=list(range(len(class_names))), target_names=class_names, output_dict=True, zero_division=0
+        ),
+    }
+
+    # Macro OvR ROC-AUC when all classes present
+    try:
+        present = np.unique(y_true)
+        if len(present) == len(class_names):
+            report["macro_auc_ovr"] = round(float(roc_auc_score(y_true, probs, multi_class="ovr", average="macro")), 4)
+        else:
+            report["macro_auc_ovr"] = None
+    except Exception:
+        report["macro_auc_ovr"] = None
+
+    # Mandatory Per-Source Domain-Shift Breakdown
+    per_source: Dict[str, Any] = {}
+    ds_arr = np.array(dataset_ids)
+    for ds in sorted(set(dataset_ids)):
+        mask = ds_arr == ds
+        yt_s, yp_s = y_true[mask], y_pred[mask]
+        per_source[ds] = {
+            "n_samples": int(mask.sum()),
+            "accuracy": round(float(accuracy_score(yt_s, yp_s)), 4),
+            "macro_f1_present_classes": round(float(f1_score(yt_s, yp_s, average="macro", zero_division=0)), 4),
+        }
+        # Per-class recall inside this source
+        for ci, cname in enumerate(class_names):
+            cmask = yt_s == ci
+            if cmask.sum() > 0:
+                per_source[ds][f"recall_{cname}"] = round(float((yp_s[cmask] == ci).mean()), 4)
+                per_source[ds][f"n_{cname}"] = int(cmask.sum())
+
+    report["per_source_domain_shift"] = per_source
+    return report
+
+
+def optimize_clinical_tb_threshold(
+    y_true: np.ndarray,
+    probs: np.ndarray,
+    tb_class_idx: int = 1,
+    target_recall: float = 0.95,
+) -> Dict[str, float]:
+    """
+    Calibrate screening threshold for Tuberculosis probability (class `tb_class_idx`)
+    maximizing specificity/precision while achieving Recall >= `target_recall`.
+    """
+    tb_true = (y_true == tb_class_idx).astype(int)
+    tb_prob = probs[:, tb_class_idx]
+    best = {"threshold": 0.50, "tb_recall": 0.0, "tb_precision": 0.0, "tb_specificity": 0.0}
+
+    for thr in np.linspace(0.05, 0.95, 181):
+        pred = (tb_prob >= thr).astype(int)
+        tp = int(((pred == 1) & (tb_true == 1)).sum())
+        fn = int(((pred == 0) & (tb_true == 1)).sum())
+        fp = int(((pred == 1) & (tb_true == 0)).sum())
+        tn = int(((pred == 0) & (tb_true == 0)).sum())
+        rec = tp / max(tp + fn, 1)
+        prec = tp / max(tp + fp, 1)
+        spec = tn / max(tn + fp, 1)
+        if rec >= target_recall and spec >= best["tb_specificity"]:
+            best = {
+                "threshold": round(float(thr), 3),
+                "tb_recall": round(float(rec), 4),
+                "tb_precision": round(float(prec), 4),
+                "tb_specificity": round(float(spec), 4),
+            }
+    return best
