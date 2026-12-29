@@ -79,15 +79,16 @@ def export_v22_production_bundle(
 
     s1_onnx = out_dir / "stage1_lung_unet.onnx"
     dummy_u = torch.randn(1, 1, 256, 256, dtype=torch.float32)
-    torch.onnx.export(
-        s1_wrap,
-        dummy_u,
-        str(s1_onnx),
+    export_kwargs = dict(
         input_names=["xray_256"],
         output_names=["lung_prob"],
         opset_version=17,
         do_constant_folding=True,
     )
+    try:
+        torch.onnx.export(s1_wrap, dummy_u, str(s1_onnx), dynamo=False, **export_kwargs)
+    except TypeError:
+        torch.onnx.export(s1_wrap, dummy_u, str(s1_onnx), **export_kwargs)
     print(f"  [OK] {s1_onnx.name} ({s1_onnx.stat().st_size / (1024**2):.2f} MB)")
 
     # --- 2. Export Stage 2 M-GAP Classifier ---
@@ -110,15 +111,16 @@ def export_v22_production_bundle(
     s2_onnx = out_dir / f"stage2_v22_{backbone}_mgap.onnx"
     dummy_x = torch.randn(1, 3, img_size, img_size, dtype=torch.float32)
     dummy_m = torch.ones(1, 1, img_size, img_size, dtype=torch.float32)
-    torch.onnx.export(
-        s2_wrap,
-        (dummy_x, dummy_m),
-        str(s2_onnx),
+    s2_export_kwargs = dict(
         input_names=["x", "lung_mask"],
         output_names=["logits", "gated_feat", "pooled", "m_f_sum"],
         opset_version=17,
         do_constant_folding=True,
     )
+    try:
+        torch.onnx.export(s2_wrap, (dummy_x, dummy_m), str(s2_onnx), dynamo=False, **s2_export_kwargs)
+    except TypeError:
+        torch.onnx.export(s2_wrap, (dummy_x, dummy_m), str(s2_onnx), **s2_export_kwargs)
     print(f"  [OK] {s2_onnx.name} ({s2_onnx.stat().st_size / (1024**2):.2f} MB)")
 
     # --- 3. Export exact Head weights for Analytical Pure-NumPy Multi-Class Grad-CAM ---

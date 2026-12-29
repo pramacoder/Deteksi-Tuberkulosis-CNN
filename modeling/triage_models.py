@@ -220,10 +220,9 @@ class MaskedSpatialGate(nn.Module):
         m_f = F.adaptive_avg_pool2d(lung_mask.to(dtype=feat_map.dtype), output_size=(hf, wf))
         # Suppress low-coverage background cells completely
         m_f = m_f * (m_f >= self.min_cell_coverage).to(dtype=feat_map.dtype)
-        # Safety fallback per sample if mask ever collapsed
+        # Safety fallback per sample if mask ever collapsed (branchless for ONNX/torch.export!)
         empty = m_f.sum(dim=(2, 3), keepdim=True) < 1e-4
-        if empty.any():
-            m_f = torch.where(empty, torch.ones_like(m_f), m_f)
+        m_f = torch.where(empty, torch.ones_like(m_f), m_f)
         return feat_map * m_f, m_f
 
 
