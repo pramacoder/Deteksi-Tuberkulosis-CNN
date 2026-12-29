@@ -1,17 +1,24 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
-import UploadZone from '@/components/UploadZone';
-import ResultCard from '@/components/ResultCard';
-import GradcamViewer from '@/components/GradcamViewer';
+import React, { useEffect, useState } from "react";
+import UploadZone from "@/components/UploadZone";
+import ResultCard from "@/components/ResultCard";
+import GradcamViewer from "@/components/GradcamViewer";
 import {
   predictWithGradcam,
   fetchApiHealth,
   reloadBackendModel,
   GradcamResponse,
   ApiHealthResponse,
-} from '@/lib/api';
-import { Activity, Loader2, RefreshCw, ShieldCheck, AlertCircle } from 'lucide-react';
+} from "@/lib/api";
+import {
+  Activity,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+  AlertCircle,
+  Sparkles,
+} from "lucide-react";
 
 export default function Home() {
   const [file, setFile] = useState<File | null>(null);
@@ -35,21 +42,32 @@ export default function Home() {
     loadHealth();
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (preview) {
+        URL.revokeObjectURL(preview);
+      }
+    };
+  }, [preview]);
+
   const handleReloadModel = async () => {
     setReloading(true);
     try {
       const h = await reloadBackendModel();
       setHealth(h);
     } catch {
-      // ignore
+      await loadHealth();
     } finally {
       setReloading(false);
     }
   };
 
-  const handleFileSelect = (selectedFile: File) => {
+  const handleFileSelect = (selectedFile: File | null) => {
+    if (preview) {
+      URL.revokeObjectURL(preview);
+    }
     setFile(selectedFile);
-    setPreview(URL.createObjectURL(selectedFile));
+    setPreview(selectedFile ? URL.createObjectURL(selectedFile) : null);
     setResult(null);
     setError(null);
   };
@@ -64,119 +82,201 @@ export default function Home() {
       const res = await predictWithGradcam(file);
       setResult(res);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Terjadi kesalahan saat menghubungi server.';
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Terjadi kesalahan saat menghubungi server API.";
       setError(message);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const isV22Active = health?.engine_mode === 'v22_two_stage_mgap_onnx';
+  const isV22Active = health?.engine_mode === "v22_two_stage_mgap_onnx";
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-200 py-10 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-4xl mx-auto">
-        {/* Header Section */}
-        <div className="text-center mb-8">
-          <div className="flex justify-center mb-4">
-            <div className="p-3 bg-sky-500/15 rounded-2xl border border-sky-500/30">
-              <Activity className="w-10 h-10 text-sky-400" />
+    <div className="min-h-[100dvh] flex flex-col bg-[#090A0C] text-[#F1F3F5]">
+      {/* Sticky Precision Clinical Header */}
+      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#090A0C]/90 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-teal-400/35 bg-teal-500/15 text-teal-300">
+              <Activity className="h-4 w-4" strokeWidth={2} />
+            </div>
+            <div className="min-w-0">
+              <h1 className="truncate text-sm font-semibold tracking-[-0.01em] text-white sm:text-base">
+                PulmoTriage AI
+              </h1>
+              <p className="hidden truncate text-[11px] text-zinc-400 sm:block">
+                Workstation Skrining Toraks · Normal, TB, Pneumonia, COVID-19
+              </p>
             </div>
           </div>
-          <h1 className="text-3xl sm:text-4xl font-bold text-white mb-3 tracking-tight">
-            Sistem Triage Respirasi AI (Chest X-Ray)
-          </h1>
-          <p className="text-base text-slate-400 max-w-2xl mx-auto">
-            Skrining 4-kelas (<span className="text-emerald-400">Normal</span> ·{' '}
-            <span className="text-rose-400">Tuberkulosis</span> ·{' '}
-            <span className="text-amber-400">Pneumonia</span> ·{' '}
-            <span className="text-violet-400">COVID-19</span>) berbasis{' '}
-            <span className="text-slate-200 font-medium">Two-Stage Lung U-Net + M-GAP DenseNet121</span>.
-          </p>
 
-          {/* Live Engine Status Pill */}
-          <div className="mt-4 flex flex-wrap justify-center items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {health ? (
-              <span
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border ${
+              <div
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
                   isV22Active
-                    ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300'
-                    : 'bg-amber-500/10 border-amber-500/40 text-amber-300'
+                    ? "border-teal-500/35 bg-teal-500/10 text-teal-200"
+                    : "border-amber-500/35 bg-amber-500/10 text-amber-200"
                 }`}
               >
-                {isV22Active ? <ShieldCheck className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
-                <span>
-                  {isV22Active
-                    ? `Engine Aktif: v2.2 M-GAP 4-Kelas ONNX (${health.class_names.join(', ')})`
-                    : `Engine Fallback: Legacy TB Biner (letakkan v22_bundle/ untuk 4-Kelas M-GAP)`}
+                {isV22Active ? (
+                  <ShieldCheck className="h-3.5 w-3.5 text-teal-400" strokeWidth={2} />
+                ) : (
+                  <AlertCircle className="h-3.5 w-3.5 text-amber-400" strokeWidth={2} />
+                )}
+                <span className="hidden md:inline">
+                  {isV22Active ? "v2.2 M-GAP 4-Kelas ONNX" : "Fallback Biner TB"}
                 </span>
-              </span>
+                <span className="md:hidden">{isV22Active ? "v2.2 ONNX" : "Legacy"}</span>
+              </div>
             ) : (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs bg-slate-900 border border-slate-700 text-slate-400">
-                Menghubungkan ke Backend API (localhost:8000)...
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-[#111317] px-2.5 py-1 text-xs text-zinc-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
+                API Offline
               </span>
             )}
+
             <button
+              type="button"
               onClick={handleReloadModel}
               disabled={reloading}
-              title="Muat ulang bundle model di backend tanpa restart"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 transition-colors"
+              title="Muat ulang bundle model di backend"
+              aria-label="Muat ulang model backend"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/10 bg-[#111317] px-2.5 text-xs font-medium text-zinc-300 transition-[background-color,color,transform] duration-150 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400/80 enabled:active:scale-[0.96] disabled:opacity-50 cursor-pointer"
             >
-              <RefreshCw className={`w-3 h-3 ${reloading ? 'animate-spin' : ''}`} />
-              <span>Reload Model</span>
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${reloading ? "animate-spin" : ""}`}
+                strokeWidth={1.75}
+              />
+              <span className="hidden sm:inline">Reload</span>
             </button>
           </div>
         </div>
+      </header>
 
-        {/* Upload Section */}
-        <div className="bg-slate-900 border border-slate-800 p-6 md:p-8 rounded-2xl shadow-xl">
-          <UploadZone onFileSelect={handleFileSelect} isLoading={isLoading} />
-
-          <div className="mt-6 flex justify-center">
-            <button
-              onClick={handleAnalyze}
-              disabled={!file || isLoading}
-              className={`px-8 py-3 rounded-xl font-semibold flex items-center space-x-2 transition-all duration-200 ${
-                !file || isLoading
-                  ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                  : 'bg-sky-600 hover:bg-sky-500 text-white shadow-lg shadow-sky-500/20 hover:shadow-sky-500/40 transform hover:-translate-y-0.5'
-              }`}
+      {/* Main 2-Column Asymmetric Clinical Workstation */}
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 sm:px-6">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[400px_minmax(0,1fr)] items-start">
+          {/* Left Rail: Study Intake & Clinical Findings */}
+          <aside className="flex flex-col gap-5">
+            <section
+              aria-label="Unggah Studi Chest X-Ray"
+              className="rounded-2xl border border-white/[0.08] bg-[#111317] p-4 space-y-4"
             >
-              {isLoading ? (
-                <>
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  <span>Menjalankan Segmentasi Paru & Analisis AI...</span>
-                </>
-              ) : (
-                <>
-                  <Activity className="w-5 h-5" />
-                  <span>Mulai Analisis AI</span>
-                </>
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-semibold uppercase tracking-[0.06em] text-zinc-400">
+                  1. Input Radiografi Toraks
+                </h2>
+                <span className="font-mono text-[11px] text-zinc-500">
+                  Stage 1 + Stage 2
+                </span>
+              </div>
+
+              <UploadZone
+                onFileSelect={handleFileSelect}
+                selectedFile={file}
+                previewUrl={preview}
+                isLoading={isLoading}
+              />
+
+              <button
+                type="button"
+                onClick={handleAnalyze}
+                disabled={!file || isLoading}
+                className={`w-full inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-[background-color,color,transform,opacity] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#111317] enabled:active:scale-[0.96] ${
+                  !file || isLoading
+                    ? "bg-[#1C2028] text-zinc-500 cursor-not-allowed"
+                    : "bg-teal-500 text-[#051817] hover:bg-teal-400 cursor-pointer"
+                }`}
+              >
+                {isLoading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2.25} />
+                    <span>Menganalisis Radiografi…</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4" strokeWidth={2} />
+                    <span>Jalankan Analisis AI</span>
+                  </>
+                )}
+              </button>
+
+              {error && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300"
+                >
+                  {error}
+                </div>
               )}
-            </button>
-          </div>
+            </section>
 
-          {error && (
-            <div className="mt-4 p-4 bg-rose-500/10 border border-rose-500/50 rounded-xl text-rose-400 text-sm text-center">
-              {error}
-            </div>
-          )}
-        </div>
+            {/* Findings Panel */}
+            {result ? (
+              <div className="rounded-2xl border border-white/[0.08] bg-[#111317] p-4">
+                <h2 className="mb-3 text-xs font-semibold uppercase tracking-[0.06em] text-zinc-400">
+                  2. Ringkasan Triage Klinis
+                </h2>
+                <ResultCard result={result} />
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-white/[0.08] bg-[#111317] p-4 space-y-3">
+                <h2 className="text-xs font-semibold uppercase tracking-[0.06em] text-zinc-400">
+                  Arsitektur Model Aktif
+                </h2>
+                <dl className="grid grid-cols-2 gap-2.5 text-xs">
+                  <div className="rounded-xl border border-white/[0.06] bg-[#171A20] p-3">
+                    <dt className="text-[11px] text-zinc-500">Macro-AUC</dt>
+                    <dd className="mt-0.5 text-base font-semibold text-white tabular-nums">
+                      0.9977
+                    </dd>
+                  </div>
+                  <div className="rounded-xl border border-white/[0.06] bg-[#171A20] p-3">
+                    <dt className="text-[11px] text-zinc-500">Mean LFR</dt>
+                    <dd className="mt-0.5 text-base font-semibold text-teal-300 tabular-nums">
+                      90.0%
+                    </dd>
+                  </div>
+                  <div className="rounded-xl border border-white/[0.06] bg-[#171A20] p-3">
+                    <dt className="text-[11px] text-zinc-500">TB Recall</dt>
+                    <dd className="mt-0.5 text-base font-semibold text-white tabular-nums">
+                      95.5%
+                    </dd>
+                  </div>
+                  <div className="rounded-xl border border-white/[0.06] bg-[#171A20] p-3">
+                    <dt className="text-[11px] text-zinc-500">Backbone</dt>
+                    <dd className="mt-0.5 text-sm font-semibold text-zinc-200">
+                      M-GAP D121
+                    </dd>
+                  </div>
+                </dl>
+                <p className="text-[11px] leading-relaxed text-zinc-400 text-pretty">
+                  Pipeline 2-tahap mengekstrak mask paru-paru dengan Attention U-Net
+                  terlebih dahulu, menetralkan latar belakang, lalu menjalankan
+                  Masked Global Average Pooling untuk mencegah bias marker sudut.
+                </p>
+              </div>
+            )}
+          </aside>
 
-        {/* Results Section */}
-        {result && (
-          <div className="mt-8 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-            <ResultCard result={result} />
+          {/* Right Primary Viewport: PACS Radiology Viewer */}
+          <div className="min-w-0">
             <GradcamViewer
               originalImageSrc={preview}
-              gradcamImageSrc={result.gradcam_image}
-              lungMaskImageSrc={result.lung_mask_image}
-              lungFocusRatio={result.lung_focus_ratio}
-              predictedLabel={result.label}
+              gradcamImageSrc={result?.gradcam_image ?? null}
+              lungMaskImageSrc={result?.lung_mask_image ?? null}
+              lungFocusRatio={result?.lung_focus_ratio ?? null}
+              predictedLabel={result?.label}
+              fileName={file?.name}
+              isLoading={isLoading}
             />
           </div>
-        )}
-      </div>
-    </main>
+        </div>
+      </main>
+    </div>
   );
 }

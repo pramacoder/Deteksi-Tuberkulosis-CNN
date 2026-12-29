@@ -1,182 +1,261 @@
-import React from 'react';
-import { PredictResponse } from '@/lib/api';
+import React from "react";
+import { PredictResponse } from "@/lib/api";
 import {
   AlertTriangle,
   CheckCircle2,
   ShieldAlert,
-  Activity,
   Crosshair,
   Clock,
   Info,
-} from 'lucide-react';
+} from "lucide-react";
 
 interface ResultCardProps {
   result: PredictResponse | null;
 }
 
-const CLASS_STYLE: Record<
+const CLASS_META: Record<
   string,
-  { badge: string; bar: string; displayName: string; icon: 'normal' | 'tb' | 'pneumonia' | 'covid' }
+  {
+    displayName: string;
+    shortTag: string;
+    accentText: string;
+    badgeSurface: string;
+    barColor: string;
+    icon: "normal" | "tb" | "pneumonia" | "covid";
+  }
 > = {
   Normal: {
-    badge: 'bg-emerald-500/10 border-emerald-500/50 text-emerald-400',
-    bar: 'bg-emerald-500',
-    displayName: 'Normal',
-    icon: 'normal',
+    displayName: "Normal",
+    shortTag: "NON-PATOLOGIS",
+    accentText: "text-emerald-400",
+    badgeSurface: "bg-emerald-500/10 border-emerald-500/35 text-emerald-300",
+    barColor: "bg-emerald-400",
+    icon: "normal",
   },
   Tuberculosis: {
-    badge: 'bg-rose-500/10 border-rose-500/50 text-rose-400',
-    bar: 'bg-rose-500',
-    displayName: 'Tuberkulosis (TB)',
-    icon: 'tb',
+    displayName: "Tuberkulosis (TB)",
+    shortTag: "PRIORITAS SKRINING",
+    accentText: "text-rose-400",
+    badgeSurface: "bg-rose-500/10 border-rose-500/40 text-rose-300",
+    barColor: "bg-rose-500",
+    icon: "tb",
   },
   TB: {
-    badge: 'bg-rose-500/10 border-rose-500/50 text-rose-400',
-    bar: 'bg-rose-500',
-    displayName: 'Tuberkulosis (TB)',
-    icon: 'tb',
+    displayName: "Tuberkulosis (TB)",
+    shortTag: "PRIORITAS SKRINING",
+    accentText: "text-rose-400",
+    badgeSurface: "bg-rose-500/10 border-rose-500/40 text-rose-300",
+    barColor: "bg-rose-500",
+    icon: "tb",
   },
   Pneumonia: {
-    badge: 'bg-amber-500/10 border-amber-500/50 text-amber-400',
-    bar: 'bg-amber-500',
-    displayName: 'Pneumonia',
-    icon: 'pneumonia',
+    displayName: "Pneumonia",
+    shortTag: "INFEKSI AKUT",
+    accentText: "text-amber-400",
+    badgeSurface: "bg-amber-500/10 border-amber-500/35 text-amber-300",
+    barColor: "bg-amber-400",
+    icon: "pneumonia",
   },
-  'COVID-19': {
-    badge: 'bg-violet-500/10 border-violet-500/50 text-violet-400',
-    bar: 'bg-violet-500',
-    displayName: 'COVID-19',
-    icon: 'covid',
+  "COVID-19": {
+    displayName: "COVID-19",
+    shortTag: "INFEKSI VIRAL",
+    accentText: "text-sky-400",
+    badgeSurface: "bg-sky-500/10 border-sky-500/35 text-sky-300",
+    barColor: "bg-sky-400",
+    icon: "covid",
   },
+};
+
+const CONFIDENCE_ID: Record<string, string> = {
+  High: "Tinggi",
+  Medium: "Sedang",
+  Low: "Rendah",
 };
 
 export default function ResultCard({ result }: ResultCardProps) {
   if (!result) return null;
 
-  const style = CLASS_STYLE[result.label] || CLASS_STYLE.Normal;
-  const probEntries = Object.entries(result.class_probabilities || {}).sort((a, b) => b[1] - a[1]);
+  const meta = CLASS_META[result.label] || CLASS_META.Normal;
+  const probEntries = Object.entries(result.class_probabilities || {}).sort(
+    (a, b) => b[1] - a[1]
+  );
   const lfr = result.lung_focus_ratio;
-  const lfrPass = typeof lfr === 'number' && lfr >= 0.80;
+  const lfrVerified = typeof lfr === "number" && lfr >= 0.8;
 
   return (
-    <div className="w-full p-6 bg-slate-900 border border-slate-700/80 rounded-2xl shadow-xl mt-6 space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-        <h3 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
-          <Activity className="w-5 h-5 text-sky-400" />
-          Hasil Triage Respirasi AI
-        </h3>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-300 font-mono">
-            {result.pipeline_version}
-          </span>
-          {typeof result.inference_time_ms === 'number' && (
-            <span className="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-300 flex items-center gap-1">
-              <Clock className="w-3.5 h-3.5 text-sky-400" />
+    <section
+      aria-label="Hasil Triage Respirasi"
+      aria-live="polite"
+      className="space-y-4"
+    >
+      {/* Primary Triage Summary */}
+      <div className={`rounded-xl border p-4 ${meta.badgeSurface}`}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-black/25 border border-current/20">
+              {meta.icon === "normal" ? (
+                <CheckCircle2 className="h-5 w-5" strokeWidth={2} />
+              ) : meta.icon === "covid" ? (
+                <ShieldAlert className="h-5 w-5" strokeWidth={2} />
+              ) : (
+                <AlertTriangle className="h-5 w-5" strokeWidth={2} />
+              )}
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] opacity-80">
+                {meta.shortTag}
+              </p>
+              <h2 className="text-lg font-semibold leading-tight text-white truncate">
+                {meta.displayName}
+              </h2>
+            </div>
+          </div>
+
+          <div className="text-right shrink-0">
+            <div className="text-2xl font-bold leading-none tracking-tight text-white tabular-nums">
+              {(result.probability * 100).toFixed(1)}%
+            </div>
+            <div className="mt-1 text-[11px] font-medium opacity-85">
+              Keyakinan: {CONFIDENCE_ID[result.confidence] || result.confidence}
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-current/15 pt-2.5 text-[11px] opacity-85 tabular-nums">
+          <span>Ambang TB: {(result.threshold_used * 100).toFixed(1)}%</span>
+          {typeof result.inference_time_ms === "number" && (
+            <span className="inline-flex items-center gap-1">
+              <Clock className="h-3 w-3" strokeWidth={1.75} />
               {result.inference_time_ms.toFixed(0)} ms
             </span>
           )}
+          <span className="font-mono opacity-80">{result.pipeline_version}</span>
         </div>
       </div>
 
-      {/* TB Screening Priority Alert */}
-      {result.tb_screening_alert && result.label !== 'Tuberculosis' && result.label !== 'TB' && (
-        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/40 text-rose-300 text-sm flex items-start gap-2.5">
-          <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-rose-400" />
-          <div>
-            <span className="font-semibold">Peringatan Skrining TB Aktif:</span> Probabilitas TB mencapai{' '}
-            <span className="font-bold">{(result.tb_probability * 100).toFixed(1)}%</span> (melewati ambang
-            kalibrasi {(result.threshold_used * 100).toFixed(1)}% untuk sensitivitas ≥ 95.5%). Disarankan evaluasi
-            silang TB.
-          </div>
-        </div>
-      )}
-
-      <div className="flex flex-col md:flex-row gap-6 items-stretch">
-        {/* Primary Triage Diagnosis Card */}
-        <div
-          className={`flex flex-col items-center justify-center p-6 rounded-xl border-2 w-full md:w-1/3 text-center ${style.badge}`}
-        >
-          {style.icon === 'normal' ? (
-            <CheckCircle2 className="w-12 h-12 mb-2" />
-          ) : style.icon === 'covid' ? (
-            <ShieldAlert className="w-12 h-12 mb-2" />
-          ) : (
-            <AlertTriangle className="w-12 h-12 mb-2" />
-          )}
-          <span className="text-xl font-bold uppercase tracking-wide">{style.displayName}</span>
-          <span className="text-3xl font-extrabold mt-1">{(result.probability * 100).toFixed(1)}%</span>
-          <span className="text-xs mt-2 opacity-80">
-            Kepercayaan: <strong>{result.confidence.toUpperCase()}</strong>
-          </span>
-          <span className="text-[11px] mt-1 opacity-70">
-            Ambang Skrining TB: {(result.threshold_used * 100).toFixed(1)}%
-          </span>
-        </div>
-
-        {/* Multi-Class Probability Distribution */}
-        <div className="flex-1 w-full flex flex-col justify-between space-y-4">
-          <div className="space-y-3">
-            <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Distribusi Probabilitas ({probEntries.length} Kelas)
-            </div>
-            {probEntries.map(([clsName, prob]) => {
-              const clsStyle = CLASS_STYLE[clsName] || CLASS_STYLE.Normal;
-              const pct = Math.max(0, Math.min(100, prob * 100));
-              const isWinner = clsName === result.label;
-              return (
-                <div key={clsName}>
-                  <div className="flex justify-between text-sm mb-1">
-                    <span className={isWinner ? 'font-semibold text-white' : 'text-slate-300'}>
-                      {clsStyle.displayName}
-                    </span>
-                    <span className={isWinner ? 'font-bold text-white' : 'font-medium text-slate-400'}>
-                      {pct.toFixed(1)}%
-                    </span>
-                  </div>
-                  <div className="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${clsStyle.bar}`}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Anti-Clever-Hans Lung-Focus Ratio Audit Bar */}
-          {typeof lfr === 'number' && (
-            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/70 p-3 rounded-xl border border-slate-800">
-              <div className="flex items-center gap-2 text-sm text-slate-300">
-                <Crosshair className={`w-4 h-4 ${lfrPass ? 'text-emerald-400' : 'text-amber-400'}`} />
-                <span>Fokus Parenkim Paru (Lung-Focus Ratio):</span>
-              </div>
-              <span
-                className={`px-3 py-1 text-xs font-bold rounded-full border ${
-                  lfrPass
-                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
-                    : 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                }`}
-              >
-                {(lfr * 100).toFixed(1)}% {lfrPass ? '· TERVERIFIKASI' : '· PERLU TINJAUAN'}
+      {/* Cross-Check Alert if TB crosses screening threshold while another class wins argmax */}
+      {result.tb_screening_alert &&
+        result.label !== "Tuberculosis" &&
+        result.label !== "TB" && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs leading-relaxed text-rose-200"
+          >
+            <AlertTriangle
+              className="mt-0.5 h-4 w-4 shrink-0 text-rose-400"
+              strokeWidth={2}
+            />
+            <p className="text-pretty">
+              <strong className="font-semibold text-rose-100">
+                Peringatan Skrining TB:
+              </strong>{" "}
+              Probabilitas TB sebesar{" "}
+              <span className="font-semibold tabular-nums">
+                {(result.tb_probability * 100).toFixed(1)}%
+              </span>{" "}
+              melewati ambang kalibrasi (
+              <span className="tabular-nums">
+                {(result.threshold_used * 100).toFixed(1)}%
               </span>
-            </div>
-          )}
+              ). Disarankan evaluasi silang TB.
+            </p>
+          </div>
+        )}
+
+      {/* 4-Class Differential Breakdown */}
+      <div className="rounded-xl border border-white/[0.08] bg-[#171A20] p-4">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="text-xs font-semibold uppercase tracking-[0.06em] text-zinc-400">
+            Diferensial Probabilitas ({probEntries.length} Kelas)
+          </h3>
+          <span className="text-[11px] text-zinc-500 tabular-nums">
+            Total 100%
+          </span>
         </div>
+
+        <ul className="space-y-2.5" role="list">
+          {probEntries.map(([clsName, prob]) => {
+            const clsMeta = CLASS_META[clsName] || CLASS_META.Normal;
+            const pct = Math.max(0, Math.min(100, prob * 100));
+            const isPrimary = clsName === result.label;
+
+            return (
+              <li key={clsName} className="space-y-1">
+                <div className="flex items-baseline justify-between gap-2 text-xs">
+                  <span
+                    className={
+                      isPrimary
+                        ? "font-semibold text-zinc-100"
+                        : "font-normal text-zinc-400"
+                    }
+                  >
+                    {clsMeta.displayName}
+                  </span>
+                  <span
+                    className={`tabular-nums ${
+                      isPrimary
+                        ? "font-semibold text-white"
+                        : "font-medium text-zinc-400"
+                    }`}
+                  >
+                    {pct.toFixed(1)}%
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/50">
+                  <div
+                    className={`h-full rounded-full transition-[width] duration-300 ease-out ${clsMeta.barColor} ${
+                      isPrimary ? "opacity-100" : "opacity-55"
+                    }`}
+                    style={{ width: `${Math.max(pct, 1.5)}%` }}
+                  />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       </div>
 
-      {/* Clinical Summary */}
-      {result.clinical_summary && (
-        <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 text-sm text-slate-300 flex items-start gap-2.5">
-          <Info className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
-          <p>{result.clinical_summary}</p>
+      {/* Anti-Clever-Hans Lung Focus Ratio Verification */}
+      {typeof lfr === "number" && (
+        <div className="rounded-xl border border-white/[0.08] bg-[#171A20] p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-medium text-zinc-300">
+              <Crosshair
+                className={`h-4 w-4 ${
+                  lfrVerified ? "text-teal-400" : "text-amber-400"
+                }`}
+                strokeWidth={1.75}
+              />
+              <span>Lung-Focus Ratio (LFR)</span>
+            </div>
+            <span
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold tabular-nums ${
+                lfrVerified
+                  ? "border-teal-500/35 bg-teal-500/10 text-teal-300"
+                  : "border-amber-500/35 bg-amber-500/10 text-amber-300"
+              }`}
+            >
+              {(lfr * 100).toFixed(1)}% ·{" "}
+              {lfrVerified ? "Parenkim Paru" : "Tinjau Visual"}
+            </span>
+          </div>
+          <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400 text-pretty">
+            Proporsi aktivasi Grad-CAM yang jatuh tepat di dalam batas anatomi paru
+            hasil segmentasi Stage-1 U-Net (bebas bias marker sudut &amp; bahu).
+          </p>
         </div>
       )}
 
-      <div className="pt-3 border-t border-slate-800 text-xs text-slate-500 text-center">
-        *Catatan Klinis: Sistem ini adalah alat bantu skrining awal berbasis AI (Two-Stage M-GAP) dan bukan pengganti
-        diagnosis resmi dokter spesialis radiologi atau tes laboratorium (TCM/BTA/PCR).
-      </div>
-    </div>
+      {/* Concise Clinical Summary */}
+      {result.clinical_summary && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-white/[0.08] bg-[#111317] p-3.5 text-xs leading-relaxed text-zinc-300">
+          <Info
+            className="mt-0.5 h-4 w-4 shrink-0 text-teal-400"
+            strokeWidth={1.75}
+          />
+          <p className="max-w-[65ch] text-pretty">{result.clinical_summary}</p>
+        </div>
+      )}
+    </section>
   );
 }
