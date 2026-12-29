@@ -18,9 +18,12 @@ import numpy as np
 
 from .preprocessing import (
     apply_domain_invariance_aug,
+    apply_pixel_lung_mask_and_crop,
+    build_soft_lung_mask,
     crop_by_relative_box,
     extract_lung_roi_box,
     load_xray_grayscale,
+    preprocess_premasked_lung_for_triage,
     preprocess_xray_for_triage,
 )
 
@@ -43,6 +46,21 @@ def run_all_checks() -> None:
     fallback_roi = extract_lung_roi_box(np.zeros((256, 256), dtype=np.float32))
     assert fallback_roi == (0.06, 0.06, 0.94, 0.94), f"Fallback mismatch: {fallback_roi}"
     print(f"[PASS] 2. Empty mask safety fallback -> {fallback_roi}")
+
+    # 2b. Test v2.1 Pixel-Level Soft Lung Masking (hole fill + zero out corner text markers!)
+    import cv2
+    mask_with_hole = mask.copy()
+    mask_with_hole[95:125, 65:95] = 0.0  # Simulate dense white TB consolidation hole inside left lung
+    soft_m, tight_box = build_soft_lung_mask(mask_with_hole, threshold=0.45, dilate_px=10, feather_sigma=5.0)
+    assert soft_m is not None and soft_m[110, 80] >= 0.99, "Internal TB consolidation hole was NOT filled!"
+    synth_xray = np.full((256, 256), 140, dtype=np.uint8)
+    cv2.putText(synth_xray, "L", (5, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.9, 255, 2)
+    masked_u8, mask_u8, used_unet = apply_pixel_lung_mask_and_crop(synth_xray, mask_with_hole, img_size=256)
+    assert used_unet is True and masked_u8.shape == (256, 256)
+    assert int(masked_u8[0, 0]) == 0 and int(masked_u8[0, 255]) == 0, "Corner pixels were NOT zeroed out!"
+    t_masked = preprocess_premasked_lung_for_triage(masked_u8, img_size=256, augment=True, rng=np.random.default_rng(7))
+    assert t_masked.shape == (3, 256, 256) and np.isfinite(t_masked).all()
+    print(f"[PASS] 2b. v2.1 Pixel-Level Soft Lung Masking filled internal hole & zeroed corners -> box={tight_box}")
 
     # 3. Test preprocessing + JPEG/res augmentation on real Testing/ X-rays
     testing_dir = Path("Testing")

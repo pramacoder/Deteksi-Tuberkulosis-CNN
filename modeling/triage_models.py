@@ -26,7 +26,11 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import Dataset, WeightedRandomSampler
 
-from .preprocessing import load_xray_grayscale, preprocess_xray_for_triage
+from .preprocessing import (
+    load_xray_grayscale,
+    preprocess_premasked_lung_for_triage,
+    preprocess_xray_for_triage,
+)
 
 
 TRIAGE_4_CLASSES = ["Normal", "Tuberculosis", "Pneumonia", "COVID-19"]
@@ -108,11 +112,16 @@ def compute_class_weights(train_df, num_classes: int, power: float = 0.5) -> tor
 
 
 class RespiratoryTriageDataset(Dataset):
-    """Dataset applying Stage-1 Lung ROI cropping + Anti-Clever-Hans preprocessing."""
+    """
+    Dataset supporting BOTH:
+      - v2.1 Pixel-Masked Lung Cache (`masked_dir` containing `<image_uid>.png` — 4x faster & ZERO corner/shoulder shortcuts!)
+      - v2.0 Fallback (`roi_boxes` + raw filepaths).
+    """
     def __init__(
         self,
         df,
         roi_boxes: Optional[Dict[str, Tuple[float, float, float, float]]] = None,
+        masked_dir: Optional[str | Path] = None,
         img_size: int = 256,
         augment: bool = False,
         seed: int = 42,
@@ -122,6 +131,7 @@ class RespiratoryTriageDataset(Dataset):
         self.dataset_ids = df["dataset_id"].astype(str).tolist()
         self.uids = df["image_uid"].astype(str).tolist()
         self.roi_boxes = roi_boxes or {}
+        self.masked_dir = Path(masked_dir) if masked_dir else None
         self.img_size = img_size
         self.augment = augment
         self.rng = np.random.default_rng(seed)
@@ -132,6 +142,20 @@ class RespiratoryTriageDataset(Dataset):
     def __getitem__(self, idx: int) -> Tuple[torch.Tensor, int, str]:
         fp = self.filepaths[idx]
         uid = self.uids[idx]
+
+        # Fast v2.1 path: pre-cached pixel-masked lung PNG (zero corners, zero shoulders, zero text markers!)
+        if self.masked_dir is not None:
+            m_path = self.masked_dir / f"{uid}.png"
+            if m_path.exists():
+                masked_u8 = load_xray_grayscale(m_path)
+                x = preprocess_premasked_lung_for_triage(
+                    masked_lung_u8=masked_u8,
+                    img_size=self.img_size,
+                    augment=self.augment,
+                    rng=self.rng,
+                )
+                return torch.from_numpy(x), self.targets[idx], self.dataset_ids[idx]
+
         roi = self.roi_boxes.get(uid) or self.roi_boxes.get(fp)
         img = load_xray_grayscale(fp)
         x = preprocess_xray_for_triage(
@@ -277,6 +301,23 @@ class MultiClassGradCAM:
         else:
             cam_np = np.zeros_like(cam_np)
         return cam_np, target_cls, probs
+
+
+def compute_lung_focus_ratio(cam_map: np.ndarray, lung_mask: np.ndarray, mask_threshold: float = 0.25) -> float:
+    """
+    Quantitative Anti-Clever-Hans Metric: Lung-Focus Ratio (LFR) in [0.0 .. 1.0].
+    Measures what fraction of Grad-CAM activation energy falls strictly INSIDE the
+    anatomical lung mask (target LFR >= 0.85 proves zero corner/shoulder shortcut!).
+    """
+    if lung_mask.shape[:2] != cam_map.shape[:2]:
+        lung_mask = cv2.resize(lung_mask.astype(np.float32), (cam_map.shape[1], cam_map.shape[0]), interpolation=cv2.INTER_LINEAR)
+    mask_f = (lung_mask.astype(np.float32) / (255.0 if lung_mask.max() > 1.5 else 1.0)) >= mask_threshold
+    cam_pos = np.maximum(cam_map.astype(np.float32), 0.0)
+    total_energy = float(cam_pos.sum())
+    if total_energy <= 1e-8:
+        return 0.0
+    inside_energy = float(cam_pos[mask_f].sum())
+    return round(inside_energy / total_energy, 4)
 
 
 # =============================================================================
